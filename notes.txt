@@ -1,0 +1,29 @@
+Phase 1 — Make the tools work
+  - Create folder structure
+  - Write environment.yml
+  - Install conda environment
+  - Write per-tool env yamls
+  - Test each tool manually in terminal with real data
+  - Document exact commands that work
+
+Phase 2 — String them together
+  - Write a shell script that runs the full pipeline end to end
+  - Test it, fix it, make sure outputs chain correctly
+  - Handle the vsearch → datasets → fastANI flow specifically
+
+Phase 3 — Snakemake
+  - Convert shell script commands into Snakemake rules
+  - One rule at a time, testing as you go
+  - Add config.json reading
+  - Test the full Snakemake pipeline from terminal
+
+Phase 4 — FastAPI
+  - Build the backend around proven Snakemake
+  - Wire up job management, config writing, results serving
+  - Test every endpoint with the FastAPI docs page
+
+Phase 5 — React
+  - Build the frontend against working FastAPI
+  - Configurator, run progress, results page
+  - File picker, database warnings, zip download
+

@@ -1,0 +1,15 @@
+name: genomics-dashboard
+channels:
+  - conda-forge
+  - bioconda
+  - defaults
+dependencies:
+  - python=3.11
+  - fastapi=0.110.0
+  - uvicorn=0.27.0
+  - snakemake=7.32.0
+  - nodejs=20
+  - pip
+  - pip:
+    - websockets
+    - python-multipart

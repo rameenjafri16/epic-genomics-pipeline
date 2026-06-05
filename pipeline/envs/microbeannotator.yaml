@@ -1,0 +1,6 @@
+name: microbeannotator
+channels:
+  - bioconda
+  - conda-forge
+dependencies:
+  - microbeannotator=2.0.5

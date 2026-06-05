@@ -1,0 +1,6 @@
+name: metacerberus
+channels:
+  - bioconda
+  - conda-forge
+dependencies:
+  - metacerberus=1.4.0

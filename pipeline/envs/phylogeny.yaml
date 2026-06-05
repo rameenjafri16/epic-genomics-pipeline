@@ -1,0 +1,7 @@
+name: phylogeny
+channels:
+  - bioconda
+  - conda-forge
+dependencies:
+  - fasttree=2.2.0
+  - muscle=5.3
