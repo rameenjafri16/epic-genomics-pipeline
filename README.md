@@ -15,7 +15,7 @@ FILL IN ASAP
 
 Clone the repository:
 ```bash
-git clone https://github.com/yourusername/epic_genome_pipeline.git
+git clone https://github.com/rameenjafri16/epic_genome_pipeline.git
 cd epic_genome_pipeline
 ```
 
