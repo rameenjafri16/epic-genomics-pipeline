@@ -1,0 +1,42 @@
+# Run outputs and data
+runs/
+*.fastq
+*.fastq.gz
+*.fasta
+*.fa
+*.fna
+*.faa
+*.gff
+*.bam
+*.sam
+*.pod5
+*.fast5
+
+# Databases
+databases/
+
+# Conda environment files
+*.egg-info/
+__pycache__/
+*.pyc
+*.pyo
+.conda/
+
+# Node and frontend build
+node_modules/
+frontend/dist/
+frontend/.vite/
+
+# System files
+.DS_Store
+*.swp
+*.swo
+
+# Snakemake
+.snakemake/
+*.log
+
+# Large output files
+*.zip
+*.tar.gz
+*.db
