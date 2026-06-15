@@ -1,6 +1,6 @@
 # Genomics Pipeline
 
-End-to-end comparative genomics pipeline for bacterial isolate genomes using Oxford Nanopore long-read sequencing. Built for the Allen-Vercoe Lab, University of Guelph.
+End-to-end comparative genomics pipeline for bacterial isolate genomes using Oxford Nanopore long-read sequencing. 
 
 ## Project Structure
 FILL IN ASAP
@@ -54,20 +54,13 @@ Database paths are configured in `~/.genomics-dashboard/settings.json` on first 
 | QC stats | BUSCO, CheckM2 | polished.fasta | busco/, checkm2.tsv |
 
 ## Running the Pipeline
-
-Documentation in progress. Pipeline is under active development.
-
-## Cluster Usage (DRAC/NIBI)
-
-- Conda environments should be installed to `/scratch` to avoid inode limits
-- Databases should be stored in `/project`
-- Pipeline outputs should be written to `/scratch`
+Coming soon!
 
 ## Status
 
 - [x] Project structure
 - [x] Conda environments defined
-- [ ] Snakemake rules
+- [x] Snakemake rules
 - [ ] FastAPI backend
 - [ ] React frontend
 - [ ] Cluster configuration
