@@ -1,0 +1,6 @@
+name: autocycler
+channels:
+  - bioconda
+  - conda-forge
+dependencies:
+  - autocycler=0.6.2

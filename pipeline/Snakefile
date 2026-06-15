@@ -1,0 +1,27 @@
+configfile: "pipeline/config/run_config.json"
+
+# Discover samples from runs directory
+SAMPLES, = glob_wildcards("runs/{sample}/input/reads.fastq.gz")
+
+# Read type flag mapping for Flye
+READ_TYPE_FLAGS = {
+    "raw": "--nano-raw",
+    "corrected": "--nano-corr",
+    "hq": "--nano-hq"
+}
+
+# Include rule modules
+include: "rules/assembly.smk"
+include: "rules/quast.smk"
+include: "rules/polishing.smk"
+include: "rules/gene_prediction.smk"
+include: "rules/annotation.smk"
+include: "rules/qc.smk"
+include: "rules/novel_genes.smk"
+include: "rules/taxonomy.smk"
+
+rule all:
+    input:
+        expand("runs/{sample}/01_assembly/flye/assembly.fasta",
+               sample=SAMPLES)
+
