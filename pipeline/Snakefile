@@ -35,13 +35,7 @@ rule all:
         expand("runs/{sample}/05_annotation/{annotator}/annotation.done",
                sample=SAMPLES,
                annotator=config["global"]["annotator"]),
-        expand("runs/{sample}/06_qc/busco/busco.done",
-               sample=SAMPLES),
         expand("runs/{sample}/06_qc/checkm2/quality_report.tsv",
                sample=SAMPLES),
         expand("runs/{sample}/07_novel_genes/orthofinder/orthofinder.done",
-               sample=SAMPLES),
-        expand("runs/{sample}/08_taxonomy/taxonomy.done",
-               sample=SAMPLES),
-        "runs/multiqc/multiqc_report.html"
-
+               sample=SAMPLES)

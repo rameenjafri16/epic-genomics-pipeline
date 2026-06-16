@@ -17,8 +17,11 @@ rule bakta:
         genus = "--genus " + config["bakta"]["genus"] if config["bakta"]["genus"] else "",
         species = "--species " + config["bakta"]["species"] if config["bakta"]["species"] else "",
         strain = "--strain " + config["bakta"]["strain"] if config["bakta"]["strain"] else ""
+#    conda:
+#        "../envs/bakta.yaml"
+# TODO: replace with bakta.yaml when ARM conda compatibility is resolved
     conda:
-        "../envs/bakta.yaml"
+        "bakta_env"
     threads: config["bakta"]["threads"]
     shell:
         """
@@ -27,6 +30,7 @@ rule bakta:
             --output {params.outdir} \
             --min-contig-length {params.min_contig_length} \
             --threads {threads} \
+            --force \
             {params.genus} \
             {params.species} \
             {params.strain} \

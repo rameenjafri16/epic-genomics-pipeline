@@ -37,7 +37,8 @@ rule checkm2:
         outdir = "runs/{sample}/06_qc/checkm2",
         database = config["checkm2"]["database"]
     conda:
-        "../envs/checkm2.yaml"
+    # TODO: replace with checkm2.yaml when ARM conda compatibility is resolved
+        "checkm2"
     threads: config["checkm2"]["threads"]
     shell:
         """
@@ -45,5 +46,6 @@ rule checkm2:
             --input {input.polished} \
             --output-directory {params.outdir} \
             --database_path {params.database} \
-            --threads {threads}
+            --threads {threads} \
+            --force
         """
