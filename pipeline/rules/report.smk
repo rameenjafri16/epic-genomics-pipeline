@@ -6,7 +6,6 @@
 rule multiqc:
     input:
         quast = expand("runs/{sample}/02_quast/report.html", sample=SAMPLES),
-        busco = expand("runs/{sample}/06_qc/busco/busco.done", sample=SAMPLES),
         checkm2 = expand("runs/{sample}/06_qc/checkm2/quality_report.tsv", sample=SAMPLES),
         taxonomy = expand("runs/{sample}/08_taxonomy/taxonomy.done", sample=SAMPLES)
     output:

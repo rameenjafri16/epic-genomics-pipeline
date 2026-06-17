@@ -20,6 +20,7 @@
 
         "threads": 8,
         "_threads_comment": "Global default thread count. Tool-specific thread counts below will override this."
+
     },
 
     "flye": {
@@ -119,7 +120,7 @@
     },
 
     "fastani": {
-        "reference_list": "/path/to/reference_genomes.txt",
+        "reference_list": "/Users/rameenjafri/BINF_DESKTOP/BINF6999_MRP/epic_genome_pipeline/runs/TGP139_GC_23_AN/08_taxonomy/references/reference_list.txt",
         "_reference_list_comment": "Path to a plain text file listing one reference genome FASTA path per line. These are the genomes your isolate will be compared against.",
 
         "min_fraction": 0.2,
@@ -162,16 +163,6 @@
 
         "inflation": 1.5,
         "_inflation_comment": "MCL inflation parameter. Controls ortholog group size. Higher = more, smaller groups. Lower = fewer, larger groups. Default 1.5. Valid range: 1.1 to 5.0.",
-
-        "threads": 8
-    },
-
-    "busco": {
-        "lineage": "bacteria_odb10",
-        "_lineage_comment": "BUSCO lineage dataset. Must match your organism. Examples: 'bacteria_odb10' (broad), 'firmicutes_odb10', 'gammaproteobacteria_odb10', 'enterobacterales_odb10'. Run 'busco --list-datasets' to see all options. More specific lineage = more informative results.",
-
-        "mode": "genome",
-        "_mode_comment": "Analysis mode. Valid values: 'genome' (assembled genome, recommended), 'proteins' (predicted protein sequences), 'transcriptome'.",
 
         "threads": 8
     },

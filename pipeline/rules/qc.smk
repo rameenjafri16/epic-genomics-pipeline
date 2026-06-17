@@ -4,6 +4,7 @@
 # Output: busco.done, quality_report.tsv
 # Both tools run in parallel on the polished assembly
 
+'''
 rule busco:
     input:
         polished = "runs/{sample}/03_polishing/medaka/polished.fasta"
@@ -27,6 +28,7 @@ rule busco:
             --force
         touch {output.done}
         """
+'''
 
 rule checkm2:
     input:

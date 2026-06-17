@@ -40,3 +40,4 @@ frontend/.vite/
 *.zip
 *.tar.gz
 *.db
+pipeline/config/run_config_runtime.json

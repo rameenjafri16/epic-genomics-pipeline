@@ -48,23 +48,20 @@ rule gtdbtk:
             --cpus {threads}
         touch {output.done}
         """
-
+        
 rule muscle:
     input:
-        ani = "runs/{sample}/08_taxonomy/fastani/ani_results.tsv"
+        sixteens = "runs/{sample}/05_annotation/bakta/16S.fna"
     output:
         alignment = "runs/{sample}/08_taxonomy/phylogeny/alignment.fasta"
-    params:
-        iterations = config["muscle"]["iterations"]
     conda:
         "../envs/phylogeny.yaml"
     threads: config["muscle"]["threads"]
     shell:
         """
         muscle \
-            -align {input.ani} \
+            -align {input.sixteens} \
             -output {output.alignment} \
-            -iterations {params.iterations} \
             -threads {threads}
         """
 

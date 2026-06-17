@@ -1,4 +1,7 @@
-configfile: "pipeline/config/run_config.json"
+# EPIC GENOME PIPELINE
+# Snakefile — main orchestrator
+
+configfile: "pipeline/config/run_config_runtime.json"
 
 # Discover samples from runs directory
 SAMPLES, = glob_wildcards("runs/{sample}/input/reads.fastq.gz")
@@ -21,21 +24,52 @@ include: "rules/novel_genes.smk"
 include: "rules/taxonomy.smk"
 include: "rules/report.smk"
 
+# TARGET RULE — dynamically built from config
+
 rule all:
     input:
+        # Assembly — always runs
         expand("runs/{sample}/01_assembly/{assembler}/assembly.fasta",
                sample=SAMPLES,
                assembler=config["global"]["assembler"]),
+
+        # QUAST — always runs after assembly
         expand("runs/{sample}/02_quast/report.html",
                sample=SAMPLES),
+
+        # Polishing — always runs
         expand("runs/{sample}/03_polishing/medaka/polished.fasta",
                sample=SAMPLES),
+
+        # Gene prediction — always runs
         expand("runs/{sample}/04_gene_prediction/pyrodigal/genes.faa",
                sample=SAMPLES),
+
+        # Annotation — user selects tool
         expand("runs/{sample}/05_annotation/{annotator}/annotation.done",
                sample=SAMPLES,
                annotator=config["global"]["annotator"]),
+
+        # QC — always runs on polished assembly
         expand("runs/{sample}/06_qc/checkm2/quality_report.tsv",
                sample=SAMPLES),
+
+        # Novel genes — always runs
         expand("runs/{sample}/07_novel_genes/orthofinder/orthofinder.done",
+               sample=SAMPLES),
+
+        # Taxonomy — conditional on user choice
+        expand("runs/{sample}/08_taxonomy/fastani/ani_results.tsv",
                sample=SAMPLES)
+        if config["global"]["taxonomy_tool"] in ["fastani", "both"] else [],
+
+        expand("runs/{sample}/08_taxonomy/gtdbtk/gtdbtk.done",
+               sample=SAMPLES)
+        if config["global"]["taxonomy_tool"] in ["gtdbtk", "both"] else [],
+
+        # Phylogeny — always runs after taxonomy
+        expand("runs/{sample}/08_taxonomy/phylogeny/tree.nwk",
+               sample=SAMPLES),
+
+        # Final report — always runs last
+        "runs/multiqc/multiqc_report.html"
