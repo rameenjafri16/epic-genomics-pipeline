@@ -135,12 +135,15 @@
     },
 
     "microbeannotator": {
-        "database": "/path/to/microbeannotator/db",
+        "database": "/Users/rameenjafri/microbeannotator_db",
+        "database_general": "/path/to/microbeannotator/db",
         "_database_comment": "Absolute path to MicrobeAnnotator database directory.",
 
         "method": "diamond",
         "_method_comment": "Search method. Valid values: 'blast' (slow, sensitive), 'diamond' (fast, recommended), 'sword' (alternative fast aligner).",
 
+        "light": true,
+        "_light_comment": "Use light database (KOfam + Swissprot only, no RefSeq). Set false on cluster with full database.",
         "threads": 8
     },
 

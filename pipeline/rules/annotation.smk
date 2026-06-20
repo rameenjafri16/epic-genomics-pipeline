@@ -45,18 +45,21 @@ rule metacerberus:
         done = "runs/{sample}/05_annotation/metacerberus/annotation.done"
     params:
         outdir = "runs/{sample}/05_annotation/metacerberus",
-        database = config["metacerberus"]["database"],
-        hmm_evalue = config["metacerberus"]["hmm_evalue"]
+        evalue = config["metacerberus"]["hmm_evalue"]
     conda:
-        "../envs/metacerberus.yaml"
+        "metacerberus"
+        #"../envs/metacerberus.yaml"
+
     threads: config["metacerberus"]["threads"]
     shell:
         """
         metacerberus.py \
-            --prodigal {input.proteins} \
-            --dir_out {params.outdir} \
-            --hmm_evalue {params.hmm_evalue} \
-            --cpus {threads}
+            --protein {input.proteins} \
+            --nanopore \
+            --dir-out {params.outdir} \
+            --evalue {params.evalue} \
+            --cpus {threads} \
+            --replace
         touch {output.done}
         """
 
@@ -70,15 +73,18 @@ rule microbeannotator:
         database = config["microbeannotator"]["database"],
         method = config["microbeannotator"]["method"]
     conda:
-        "../envs/microbeannotator.yaml"
+        #"../envs/microbeannotator.yaml"
+        "microbeannotator_env"
+
     threads: config["microbeannotator"]["threads"]
     shell:
         """
         microbeannotator \
             -i {input.proteins} \
-            -d {params.database} \
             -o {params.outdir} \
+            -d {params.database} \
             -m {params.method} \
-            -p {threads}
+            -t {threads} \
+            --light
         touch {output.done}
         """
