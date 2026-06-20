@@ -19,8 +19,31 @@
         "_entry_point_comment": "Which step to start from. Valid values: 'assembly', 'polishing', 'gene_prediction', 'annotation', 'taxonomy', 'novel_genes', 'qc'",
 
         "threads": 8,
-        "_threads_comment": "Global default thread count. Tool-specific thread counts below will override this."
+        "_threads_comment": "Global default thread count. Tool-specific thread counts below will override this.",
 
+        "run_read_taxonomy": false,
+        "_run_read_taxonomy_comment": "Enable read-level taxonomy with Kraken2 and Bracken. Set true to run."
+    },
+
+    "kraken2": {
+        "database": "/Users/rameenjafri/BINF_DESKTOP/BINF6110/lectures/lecture12/k2_standard_08_GB_20251015",
+        "_database_comment": "Path to Kraken2 database directory.",
+        "confidence": 0.0,
+        "_confidence_comment": "Confidence threshold for classification. Range 0.0-1.0. Default 0.0 for Nanopore long reads — higher error rate means lower k-mer match scores even for correct classifications. Use 0.05-0.1 for Illumina short reads.",
+        "novel_fraction_threshold": 0.3,
+        "_novel_fraction_threshold_comment": "Fraction of unclassified reads that triggers action. Default 0.3 (30%).",
+        "novel_action": "warn",
+        "_novel_action_comment": "Action when novel fraction exceeds threshold. Valid values: warn, stop.",
+        "threads": 8
+    },
+
+    "bracken": {
+        "level": "S",
+        "_level_comment": "Taxonomic level for abundance estimation. Valid values: D, P, C, O, F, G, S (domain through species). Default S for species.",
+        "threshold": 10,
+        "_threshold_comment": "Minimum number of reads required to report a species. Default 10.",
+        "read_length": 300,
+        "_read_length_comment": "Average read length. Must match the read length used to build the Bracken database files."
     },
 
     "flye": {
@@ -52,7 +75,9 @@
         "min_read_quality": 10,
         "_min_read_quality_comment": "Minimum mean read quality score. Reads below this are excluded.",
 
-        "threads": 8
+        "threads": 8,
+        "use_canu": false,
+        "_use_canu_comment": "Enable Canu assembler in Autocycler workflow. Recommended for cluster use only (very slow on local machines)"
     },
 
     "quast": {

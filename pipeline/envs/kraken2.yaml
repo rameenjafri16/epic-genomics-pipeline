@@ -1,0 +1,10 @@
+name: kraken2
+channels:
+  - bioconda
+  - conda-forge
+dependencies:
+  - kraken2=2.1.3
+  - bracken=2.6.1
+# NOTE: ARM Mac compatibility issue — install manually with:
+# CONDA_SUBDIR=osx-64 conda create -n kraken2_env -c bioconda -c conda-forge kraken2 bracken -y
+# Then set conda line in read_taxonomy.smk to "kraken2_env"

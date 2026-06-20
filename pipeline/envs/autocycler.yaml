@@ -4,3 +4,9 @@ channels:
   - conda-forge
 dependencies:
   - autocycler=0.6.2
+  - flye=2.9.6
+  - raven-assembler
+  - miniasm
+  - minimap2
+  - minipolish
+  - canu

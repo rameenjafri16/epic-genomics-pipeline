@@ -1,5 +1,4 @@
 # EPIC GENOME PIPELINE
-# Snakefile — main orchestrator
 
 configfile: "pipeline/config/run_config_runtime.json"
 
@@ -15,6 +14,7 @@ READ_TYPE_FLAGS = {
 
 # Include rule modules
 include: "rules/assembly.smk"
+include: "rules/read_taxonomy.smk"
 include: "rules/quast.smk"
 include: "rules/polishing.smk"
 include: "rules/gene_prediction.smk"
@@ -70,6 +70,10 @@ rule all:
         # Phylogeny — always runs after taxonomy
         expand("runs/{sample}/08_taxonomy/phylogeny/tree.nwk",
                sample=SAMPLES),
+        # Read-level taxonomy — optional
+        expand("runs/{sample}/00_read_taxonomy/read_taxonomy.done",
+               sample=SAMPLES)
+        if config["global"].get("run_read_taxonomy", False) else [],
 
         # Final report — always runs last
         "runs/multiqc/multiqc_report.html"

@@ -1,7 +1,20 @@
 #!/bin/bash
 
-# EPIC GENOME PIPELINE — start script
-# Usage: ./start.sh [options]
+# ============================================================
+# PRISM — Pipeline for Rapid Isolate Sequencing and Microbial characterisation
+# ============================================================
+
+# Colour codes
+RED='\033[0;31m'
+ORANGE='\033[0;33m'
+YELLOW='\033[1;33m'
+GREEN='\033[0;32m'
+BLUE='\033[0;34m'
+PURPLE='\033[0;35m'
+WHITE='\033[1;37m'
+BOLD='\033[1m'
+DIM='\033[2m'
+NC='\033[0m'
 
 # Default values
 ASSEMBLER="flye"
@@ -10,83 +23,306 @@ TAXONOMY="fastani"
 CORES=4
 ENTRY="assembly"
 DRYRUN=""
+BUSCO=false
+CANU=false
+READ_TAXONOMY=false
+
+slow_print() {
+    local text="$1"
+    local delay="${2:-0.03}"
+    for ((i=0; i<${#text}; i++)); do
+        echo -n "${text:$i:1}"
+        sleep $delay
+    done
+    echo ""
+}
+
+print_logo() {
+    echo ""
+    slow_print "Welcome to PRISM 🔬" 0.04
+    echo ""
+    sleep 0.2
+    echo -e "${WHITE}██████╗ ██████╗ ██╗ ██████╗ ███╗   ███╗${NC}"
+    #sleep 0.15
+    echo -e "${WHITE}██╔══██╗██╔══██╗██║██╔════╝ ████╗ ████║${NC}"
+    #sleep 0.15
+    echo -e "${WHITE}██████╔╝██████╔╝██║╚█████╗  ██╔████╔██║${NC}"
+    #sleep 0.15
+    echo -e "${WHITE}██╔═══╝ ██╔══██╗██║ ╚═══██╗ ██║╚██╔╝██║${NC}"
+    #sleep 0.15
+    echo -e "${WHITE}██║     ██║  ██║██║██████╔╝ ██║ ╚═╝ ██║${NC}"
+    #sleep 0.15
+    echo -e "${WHITE}╚═╝     ╚═╝  ╚═╝╚═╝╚═════╝  ╚═╝     ╚═╝${NC}"
+    echo ""
+    sleep 0.2
+    echo -e " ${RED}·  ·  ·  ·  ·  ·  ·  ·  ·  ·  ·  ·  ·${NC}  assembly"
+    sleep 0.05
+    echo -e " ${ORANGE}  ·  ·  ·  ·  ·  ·  ·  ·  ·  ·  ·  · ${NC}  annotation"
+    sleep 0.05
+    echo -e " ${YELLOW}    ·  ·  ·  ·  ·  ·  ·  ·  ·  ·  ·   ${NC}  gene prediction"
+    sleep 0.05
+    echo -e " ${GREEN}      ·  ·  ·  ·  ·  ·  ·  ·  ·  ·     ${NC}  taxonomy"
+    sleep 0.05
+    echo -e " ${BLUE}        ·  ·  ·  ·  ·  ·  ·  ·  ·       ${NC}  novel genes"
+    sleep 0.05
+    echo -e " ${PURPLE}          ·  ·  ·  ·  ·  ·  ·  ·         ${NC}  quality assessment"
+    echo ""
+    sleep 0.15
+    #slow_print "          Pipeline for Rapid Isolate Sequencing and Microbial characterisation" 0.01
+    echo -e " Pipeline for Rapid Isolate Sequencing and Microbial characterisation"
+    echo -e " ${DIM}v1.0  ·  Made by Rameen for you  ·  University of Guelph${NC}"
+    echo ""
+}
+
+print_receipt() {
+    # Discover samples
+    SAMPLE_LIST=$(find runs -name "reads.fastq.gz" 2>/dev/null | sed 's|runs/||;s|/input/reads.fastq.gz||' | sort)
+    SAMPLE_COUNT=$(echo "$SAMPLE_LIST" | grep -c . 2>/dev/null || echo 0)
+
+    # Assembler description
+    case $ASSEMBLER in
+        flye)        ASSEMBLER_DESC="fast, reliable, great for most isolates";;
+        autocycler)  ASSEMBLER_DESC="consensus assembler — slower but higher accuracy";;
+    esac
+
+    # Annotator description
+    case $ANNOTATOR in
+        bakta)              ANNOTATOR_DESC="comprehensive bacterial genome annotation";;
+        metacerberus)       ANNOTATOR_DESC="HMM-based, better for novel/understudied organisms";;
+        microbeannotator)   ANNOTATOR_DESC="deep metabolic pathway reconstruction";;
+    esac
+
+    # Taxonomy description
+    case $TAXONOMY in
+        fastani)    TAXONOMY_DESC="species-level identity via ANI";;
+        gtdbtk)     TAXONOMY_DESC="GTDB standardised taxonomy classification";;
+        both)       TAXONOMY_DESC="FastANI + GTDB-Tk for cross-validated taxonomy";;
+    esac
+
+    slow_print "  All excellent choices! Here's your receipt:" 0.03
+    echo -e "  ${DIM}──────────────────────────────────────────────────────────────${NC}"
+    echo ""
+    echo -e "  ${BOLD}Samples found:${NC} $SAMPLE_COUNT"
+    for s in $SAMPLE_LIST; do
+        echo -e "    →  $s"
+    done
+    echo ""
+    echo -e "  ${BOLD}Pipeline steps:${NC}"
+    if [ "$READ_TAXONOMY" = "true" ]; then
+        echo -e "    ${WHITE}[0]${NC}  Read taxonomy     ${GREEN}Kraken2+Bracken${NC}  read-level classification and abundance"; sleep 0.05
+    fi
+    echo -e "    ${WHITE}[1]${NC}  Assembly          ${GREEN}$(printf '%-12s' $ASSEMBLER)${NC}  $ASSEMBLER_DESC"; sleep 0.05
+    echo -e "    ${WHITE}[2]${NC}  QC on assembly    ${GREEN}QUAST       ${NC}  assembly statistics and contig metrics"; sleep 0.05
+    echo -e "    ${WHITE}[3]${NC}  Polishing         ${GREEN}Medaka      ${NC}  error correction using raw reads"; sleep 0.05
+    echo -e "    ${WHITE}[4]${NC}  Gene prediction   ${GREEN}Pyrodigal   ${NC}  fast, accurate ORF prediction"; sleep 0.05
+    echo -e "    ${WHITE}[5]${NC}  Annotation        ${GREEN}$(printf '%-12s' $ANNOTATOR)${NC}  $ANNOTATOR_DESC"; sleep 0.05
+    echo -e "    ${WHITE}[6]${NC}  Quality assess    ${GREEN}CheckM2     ${NC}  completeness and contamination scoring"; sleep 0.05
+    echo -e "    ${WHITE}[7]${NC}  Novel genes       ${GREEN}OrthoFinder ${NC}  orthogroup inference and novel gene detection"; sleep 0.05
+    echo -e "    ${WHITE}[8]${NC}  Taxonomy          ${GREEN}$(printf '%-12s' $TAXONOMY)${NC}  $TAXONOMY_DESC"; sleep 0.05
+    echo -e "                           ${GREEN}vsearch     ${NC}  16S rRNA taxonomy assignment"; sleep 0.05
+    echo -e "                           ${GREEN}MUSCLE      ${NC}  multiple sequence alignment"; sleep 0.05
+    echo -e "                           ${GREEN}FastTree2   ${NC}  maximum likelihood phylogenetic tree"; sleep 0.05
+    echo -e "    ${WHITE}[9]${NC}  Final report      ${GREEN}MultiQC     ${NC}  everything in one HTML file"
+    echo ""
+    echo -e "  ${BOLD}Settings:${NC}"
+    echo -e "    Cores:        $CORES"
+    if [ "$BUSCO" = "true" ]; then
+        echo -e "    BUSCO:        ${GREEN}enabled${NC}"
+    else
+        echo -e "    BUSCO:        ${DIM}disabled  (enable with --busco on Linux/cluster)${NC}"
+    fi
+    if [ "$CANU" = "true" ]; then
+        echo -e "    Canu:         ${GREEN}enabled${NC}"
+    else
+        echo -e "    Canu:         ${DIM}disabled  (enable with --canu on cluster)${NC}"
+    fi
+    if [ -n "$DRYRUN" ]; then
+        echo -e "    Mode:         ${YELLOW}DRY RUN — no jobs will execute${NC}"
+    fi
+    echo ""
+    echo -e "  ${BOLD}Outputs will land here:${NC}"
+    for s in $SAMPLE_LIST; do
+        echo -e "    Assembly        →  runs/$s/01_assembly/$ASSEMBLER/"
+        echo -e "    Polished genome →  runs/$s/03_polishing/medaka/"
+        echo -e "    Annotation      →  runs/$s/05_annotation/$ANNOTATOR/"
+        echo -e "    QC report       →  runs/$s/06_qc/checkm2/"
+        echo -e "    Taxonomy        →  runs/$s/08_taxonomy/"
+        if [ "$READ_TAXONOMY" = "true" ]; then
+            echo -e "    Read taxonomy   →  runs/$s/00_read_taxonomy/"
+        fi
+    done
+    echo -e "    Final report    →  runs/multiqc/multiqc_report.html"
+    echo ""
+    slow_print "  Starting pipeline... this may take a while. Go get a coffee. ☕" 0.02
+    echo -e "  ${DIM}──────────────────────────────────────────────────────────────${NC}"
+    echo ""
+}
+
+print_completion() {
+    echo ""
+    echo -e "  ${DIM}──────────────────────────────────────────────────────────────${NC}"
+    echo -e "  ${GREEN}${BOLD}All done! 🎉  PRISM finished successfully.${NC}"
+    echo ""
+    echo -e "  Your results are in:  ${BOLD}runs/${NC}"
+    echo -e "  Final report:         ${BOLD}runs/multiqc/multiqc_report.html${NC}"
+    echo ""
+    echo -e "  Open the report in your browser to see everything in one place."
+    echo -e "  ${DIM}──────────────────────────────────────────────────────────────${NC}"
+    echo ""
+}
+
+print_help() {
+    print_logo
+    echo -e "  ${BOLD}Usage:${NC} ./start.sh [options]"
+    echo ""
+    echo -e "  PRISM takes your raw Nanopore reads and produces a complete, annotated, taxonomically classified genome. "
+    echo -e "  Place reads at ${BOLD}runs/{sample_name}/input/reads.fastq.gz before running. Enjoy!"
+    echo ""
+    #sleep 0.15
+    echo -e "  ${WHITE}--read-taxonomy${NC}   Enable read-level taxonomy before assembly."
+    echo -e "                  Runs Kraken2 and Bracken on raw reads to classify"
+    echo -e "                  organisms, estimate abundances, and flag novel reads."
+    echo -e "                  ${GREEN}Pro:${NC} catches contamination before assembly, estimates novelty."
+    echo -e "                  ${RED}Con:${NC} requires a large Kraken2 database (~8GB minimum)."
+    echo -e "  ${BOLD}Options:${NC}"
+    echo ""
+    echo -e "  ${WHITE}--assembler${NC}   flye (default) or autocycler"
+    echo ""
+    echo -e "    ${GREEN}flye${NC}          Fast, memory-efficient, and battle-tested for bacterial isolates. Best choice for most users. Produces a single assembly from all your reads."
+    echo -e "                  ${GREEN}Pro:${NC} fast, simple, works great on most genomes."
+    echo -e "                  ${RED}Con:${NC} single assembler so no consensus validation."
+    echo ""
+    echo -e "    ${GREEN}autocycler${NC}    Runs Flye, Raven, and Miniasm independently on subsampled read sets, then reconciles them into a single high-confidence consensus assembly."
+    echo -e "                  ${GREEN}Pro:${NC} higher accuracy, catches assembler-specific errors."
+    echo -e "                  ${RED}Con:${NC} significantly slower — best suited for cluster use."
+    echo ""
+    #sleep 0.15
+    echo -e "  ${WHITE}--annotator${NC}   bakta (default), metacerberus, or microbeannotator"
+    echo ""
+    echo -e "    ${GREEN}bakta${NC}         Fast, standardised bacterial annotation. Produces GenBank, GFF3, TSV, and a circular genome plot."
+    echo -e "                  ${GREEN}Pro:${NC} fast, widely used, excellent for known organisms."
+    echo -e "                  ${RED}Con:${NC} misses novel functions with no database match."
+    echo ""
+    echo -e "    ${GREEN}metacerberus${NC}  HMM-based annotation focused on metabolic function. Better at detecting function in novel/understudied organisms."
+    echo -e "                  ${GREEN}Pro:${NC} deeper functional insight for novel organisms."
+    echo -e "                  ${RED}Con:${NC} slower, less standardised output format."
+    echo ""
+    echo -e "    ${GREEN}microbeannotator${NC}  Integrates KEGG, MetaCyc, and Pfam into a comprehensive metabolic reconstruction."
+    echo -e "                  ${GREEN}Pro:${NC} most complete metabolic pathway coverage."
+    echo -e "                  ${RED}Con:${NC} slowest option, requires large databases."
+    echo ""
+    #sleep 0.15
+    echo -e "  ${WHITE}--taxonomy${NC}    fastani (default), gtdbtk, or both"
+    echo ""
+    echo -e "    ${GREEN}fastani${NC}       Average Nucleotide Identity against reference genomes auto-downloaded based on 16S vsearch hit."
+    echo -e "                  ${GREEN}Pro:${NC} fast, intuitive species-level identification."
+    echo -e "                  ${RED}Con:${NC} limited to species with reference genomes in NCBI."
+    echo ""
+    echo -e "    ${GREEN}gtdbtk${NC}        Genome Taxonomy Database toolkit. Standardised taxonomy using GTDB rather than NCBI classification."
+    echo -e "                  ${GREEN}Pro:${NC} consistent taxonomy, better for novel lineages."
+    echo -e "                  ${RED}Con:${NC} slow, requires a 60GB database."
+    echo ""
+    echo -e "    ${GREEN}both${NC}          Runs FastANI and GTDB-Tk for cross-validated taxonomy."
+    echo -e "                  ${GREEN}Pro:${NC} most complete — gives both NCBI and GTDB calls."
+    echo -e "                  ${RED}Con:${NC} slowest taxonomy option."
+    echo ""
+    #sleep 0.15
+    #sleep 0.15
+    #sleep 0.15
+    echo -e "  ${WHITE}--cores${NC}       Number of CPU cores (default: 4)"
+    echo ""
+    echo -e "  ${WHITE}--entry${NC}       Start from a specific step (default: assembly)"
+    echo -e "                  Options: assembly, polishing, annotation, taxonomy. Useful for rerunning from a specific point after failure."
+    echo ""
+    echo -e "  ${WHITE}--busco${NC}       Enable BUSCO genome completeness assessment."
+    echo -e "                  ${RED}Disabled by default${NC} — not compatible with ARM Mac."
+    echo ""
+    echo -e "  ${WHITE}--canu${NC}        Enable Canu as a fourth assembler in Autocycler."
+    echo -e "                  ${RED}Disabled by default${NC} beware its very slow on local machines."
+    echo ""
+    echo -e "  ${WHITE}--dry-run${NC}     Show all jobs that would run without executing them."
+    echo -e "                !!! Always run this first to sanity check your settings !!!"
+    echo ""
+    #sleep 0.15
+    #sleep 0.15
+        echo ""
+    echo -e "  ${WHITE}--help${NC}        Show this message."
+    echo ""
+    echo -e "  ${BOLD}Examples:${NC}"
+    echo -e "    ./start.sh"
+    echo -e "    ./start.sh --assembler autocycler --cores 16"
+    echo -e "    ./start.sh --annotator metacerberus --taxonomy both"
+    echo -e "    ./start.sh --busco --canu --cores 32"
+    echo -e "    ./start.sh --dry-run"
+    echo ""
+    echo -e "  ${BOLD}First time? Here's how to get set up:${NC}"
+    echo -e "    1. Edit ${BOLD}pipeline/config/run_config.json${NC} and set all of your database paths"
+    echo -e "    2. Place reads at ${BOLD}runs/{sample_name}/input/reads.fastq.gz${NC}"
+    echo -e "    3. Run ${BOLD}./start.sh --dry-run${NC} to confirm everything is running cleanly"
+    echo -e "    4. Run ${BOLD}./start.sh${NC}"
+    echo -e "    5. Walk away and let PRISM do its magic!"
+    echo ""
+}
 
 # Parse arguments
 while [[ $# -gt 0 ]]; do
     case $1 in
-        --assembler)
-            ASSEMBLER="$2"
-            shift 2;;
-        --annotator)
-            ANNOTATOR="$2"
-            shift 2;;
-        --taxonomy)
-            TAXONOMY="$2"
-            shift 2;;
-        --cores)
-            CORES="$2"
-            shift 2;;
-        --entry)
-            ENTRY="$2"
-            shift 2;;
-        --dry-run)
-            DRYRUN="-n -p"
-            shift;;
-        --help)
-            echo ""
-            echo "Usage: ./start.sh [options]"
-            echo ""
-            echo "Options:"
-            echo "  --assembler   flye or autocycler (default: flye)"
-            echo "  --annotator   bakta, metacerberus, or microbeannotator (default: bakta)"
-            echo "  --taxonomy    fastani, gtdbtk, or both (default: fastani)"
-            echo "  --cores       number of CPU cores (default: 4)"
-            echo "  --entry       entry point step: assembly, polishing, annotation, taxonomy (default: assembly)"
-            echo "  --dry-run     show what would run without executing"
-            echo "  --help        show this message"
-            echo ""
-            echo "Examples:"
-            echo "  ./start.sh"
-            echo "  ./start.sh --assembler autocycler --cores 8"
-            echo "  ./start.sh --annotator microbeannotator --taxonomy both"
-            echo "  ./start.sh --dry-run"
-            echo ""
-            exit 0;;
-        *)
-            echo "Unknown argument: $1"
-            echo "Run ./start.sh --help for usage"
-            exit 1;;
+        --assembler)    ASSEMBLER="$2"; shift 2;;
+        --annotator)    ANNOTATOR="$2"; shift 2;;
+        --taxonomy)     TAXONOMY="$2"; shift 2;;
+        --cores)        CORES="$2"; shift 2;;
+        --entry)        ENTRY="$2"; shift 2;;
+        --dry-run)      DRYRUN="-n -p"; shift;;
+        --busco)        BUSCO=true; shift;;
+        --canu)         CANU=true; shift;;
+        --read-taxonomy)READ_TAXONOMY=true; shift;;
+        --help)         print_help; exit 0;;
+        *)              echo -e "  ${RED}Unknown argument: $1${NC}"; echo "  Run ./start.sh --help for usage"; exit 1;;
     esac
 done
 
-echo "  now running rameens epic genome pipeline!!"
-echo "  Assembler:  $ASSEMBLER"
-echo "  Annotator:  $ANNOTATOR"
-echo "  Taxonomy:   $TAXONOMY"
-echo "  Cores:      $CORES"
-echo "  Entry:      $ENTRY"
-if [ -n "$DRYRUN" ]; then
-    echo "  Mode:       DRY RUN"
-fi
+# Print logo and receipt
+print_logo
+print_receipt
 
-# Write runtime config overrides
+# Write runtime config
 python3 -c "
 import json
 with open('pipeline/config/run_config.json') as f:
     config = json.load(f)
 config['global']['assembler'] = '$ASSEMBLER'
+config['global']['run_read_taxonomy'] = True if '$READ_TAXONOMY' == 'true' else False
 config['global']['annotator'] = '$ANNOTATOR'
 config['global']['taxonomy_tool'] = '$TAXONOMY'
 config['global']['entry_point'] = '$ENTRY'
+config['global']['run_busco'] = True if '$BUSCO' == 'true' else False
+config['autocycler']['use_canu'] = True if '$CANU' == 'true' else False
 with open('pipeline/config/run_config_runtime.json', 'w') as f:
     json.dump(config, f, indent=4)
 "
 
-# Run Snakemake with runtime config
+# Run Snakemake
+mkdir -p logs
 snakemake \
     --use-conda \
     --conda-frontend conda \
     -s pipeline/Snakefile \
     --configfile pipeline/config/run_config_runtime.json \
     --cores $CORES \
-    $DRYRUN
+    --rerun-incomplete \
+    --keep-going \
+    $DRYRUN \
+    2>&1 | tee logs/prism_$(date +%Y%m%d_%H%M%S).log
+
+EXIT_CODE=${PIPESTATUS[0]}
+
+if [ -z "$DRYRUN" ] && [ $EXIT_CODE -eq 0 ]; then
+    print_completion
+elif [ -z "$DRYRUN" ] && [ $EXIT_CODE -ne 0 ]; then
+    echo ""
+    echo -e "  ${RED}──────────────────────────────────────────────────────────────${NC}"
+    echo -e "  ${RED}${BOLD}Something went wrong. Check the log above for details.${NC}"
+    echo -e "  ${RED}Log saved to: logs/prism_*.log${NC}"
+    echo -e "  ${RED}──────────────────────────────────────────────────────────────${NC}"
+    echo ""
+fi
