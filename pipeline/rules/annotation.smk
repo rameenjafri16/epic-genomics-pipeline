@@ -8,7 +8,8 @@ rule bakta:
     input:
         polished = "runs/{sample}/03_polishing/medaka/polished.fasta"
     output:
-        done = "runs/{sample}/05_annotation/bakta/annotation.done"
+        done = "runs/{sample}/05_annotation/bakta/annotation.done",
+        ffn = "runs/{sample}/05_annotation/bakta/polished.ffn"
     params:
         outdir = "runs/{sample}/05_annotation/bakta",
         database = config["bakta"]["database"],
