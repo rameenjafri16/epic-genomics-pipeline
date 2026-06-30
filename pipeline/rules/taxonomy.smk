@@ -48,7 +48,20 @@ rule gtdbtk:
             --cpus {threads}
         touch {output.done}
         """
-        
+rule extract_16S:
+    input:
+        ffn = "runs/{sample}/05_annotation/bakta/polished.ffn"
+    output:
+        sixteens = "runs/{sample}/05_annotation/bakta/16S.fna"
+    run:
+        from Bio import SeqIO
+        records = []
+        for rec in SeqIO.parse(input.ffn, "fasta"):
+            if "16S ribosomal RNA" in rec.description:
+                records.append(rec)
+        SeqIO.write(records, output.sixteens, "fasta")
+        print(f"Extracted {len(records)} 16S sequences")
+
 rule muscle:
     input:
         sixteens = "runs/{sample}/05_annotation/bakta/16S.fna"
