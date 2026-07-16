@@ -16,8 +16,8 @@ rule flye_assembly:
         meta_flag = "--meta" if config["flye"]["meta"] else "",
         haplotypes_flag = "--keep-haplotypes" if config["flye"]["keep_haplotypes"] else "",
         min_overlap_flag = "--min-overlap " + str(config["flye"]["min_overlap"]) if config["flye"]["min_overlap"] != -1 else ""
-    conda:
-        "../envs/flye.yaml"
+    container:
+        "docker://quay.io/biocontainers/flye:2.9.6--py311h93bbee8_1"
     threads: config["flye"]["threads"]
     shell:
         """
@@ -30,6 +30,7 @@ rule flye_assembly:
             --threads {threads} \
             {params.meta_flag} \
             {params.haplotypes_flag}
+        cp {params.outdir}/assembly.fasta {output.assembly}
         """
 
 rule autocycler_assembly:
@@ -42,21 +43,18 @@ rule autocycler_assembly:
         genome_size = config["flye"]["genome_size"],
         read_type = "ont_r10" if config["flye"]["read_type"] == "hq" else "ont_r9",
         use_canu = config["autocycler"].get("use_canu", False)
-
-    conda:
-        "../envs/autocycler.yaml"
+    container:
+        "docker://quay.io/biocontainers/autocycler:0.6.2--h79ce301_0"
     threads: config["autocycler"]["threads"]
     shell:
         """
         mkdir -p {params.outdir}/assemblies
 
-        # Step 1 — subsample reads into subsets
         autocycler subsample \
             --reads {input.reads} \
             --out_dir {params.outdir}/subsampled \
             --genome_size {params.genome_size}
 
-        # Step 2 — assemble each subset with multiple assemblers
         for reads in {params.outdir}/subsampled/*.fastq; do
             prefix=$(basename $reads .fastq)
             autocycler helper flye \
@@ -83,31 +81,26 @@ rule autocycler_assembly:
             fi
         done
 
-        # Step 3 — compress assemblies into unitig graph
         autocycler compress \
             --reads {input.reads} \
             --assemblies {params.outdir}/assemblies/*.fasta \
             --out_dir {params.outdir}/autocycler_out
 
-        # Step 4 — cluster contigs
         autocycler cluster \
             --in_gfa {params.outdir}/autocycler_out/unitig_graph.gfa \
             --out_dir {params.outdir}/autocycler_out
 
-        # Step 5 — trim and resolve each cluster
         for gfa in {params.outdir}/autocycler_out/clusters/cluster_*/1_untrimmed.gfa; do
             cluster_dir=$(dirname $gfa)
             autocycler trim --gfa $gfa
             autocycler resolve --in_gfa $cluster_dir/2_trimmed.gfa
         done
 
-        # Step 6 — combine resolved clusters
         autocycler combine \
             --in_gfa {params.outdir}/autocycler_out/unitig_graph.gfa \
             --resolved_gfas {params.outdir}/autocycler_out/clusters/cluster_*/5_final.gfa \
             --out_gfa {params.outdir}/autocycler_out/assembly.gfa
 
-        # Step 7 — convert to FASTA
         autocycler gfa2fasta \
             --gfa {params.outdir}/autocycler_out/assembly.gfa \
             --out_fasta {output.assembly}

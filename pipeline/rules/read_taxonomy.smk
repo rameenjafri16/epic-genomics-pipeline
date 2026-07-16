@@ -2,8 +2,7 @@
 # READ-LEVEL TAXONOMY RULES
 # Tools: Kraken2, Bracken
 # Input: reads.fastq.gz
-# Output: taxonomy report, abundance estimation,
-#         classified and unclassified reads
+# Output: taxonomy report, abundance estimation, classified and unclassified reads
 # ============================================================
 
 rule kraken2:
@@ -17,12 +16,12 @@ rule kraken2:
     params:
         database = config["kraken2"]["database"],
         confidence = config["kraken2"]["confidence"]
-    conda:
-        #"../envs/kraken2.yaml"
-        "kraken2_env"
+    container:
+        "docker://quay.io/biocontainers/kraken2:2.17.1--pl5321h077b44d_0"
     threads: config["kraken2"]["threads"]
     shell:
         """
+        mkdir -p runs/{wildcards.sample}/00_read_taxonomy/kraken2
         kraken2 \
             --db {params.database} \
             --threads {threads} \
@@ -46,11 +45,11 @@ rule bracken:
         level = config["bracken"]["level"],
         threshold = config["bracken"]["threshold"],
         read_length = config["bracken"]["read_length"]
-    conda:
-        "kraken2_env"
-        #"../envs/kraken2.yaml"
+    container:
+        "docker://quay.io/biocontainers/bracken:3.1p1--hc52dbad_0"
     shell:
         """
+        mkdir -p runs/{wildcards.sample}/00_read_taxonomy/bracken
         CLASSIFIED=$(grep -v "^%" {input.report} | \
             awk '$4 != "U"' | awk '{{sum += $2}} END {{print sum+0}}')
         if [ "$CLASSIFIED" -lt "{params.threshold}" ]; then
@@ -79,8 +78,6 @@ rule novel_fraction_report:
         action = config["kraken2"].get("novel_action", "warn")
     run:
         import sys
-
-        # Parse kraken report for unclassified fraction
         unclassified_pct = 0.0
         with open(input.report) as f:
             for line in f:
@@ -88,23 +85,19 @@ rule novel_fraction_report:
                 if len(parts) >= 6 and parts[5].strip() == "unclassified":
                     unclassified_pct = float(parts[0])
                     break
-
         novel_fraction = unclassified_pct / 100.0
-
         with open(output.novel_report, 'w') as f:
             f.write(f"Novel fraction report\n")
             f.write(f"====================\n")
             f.write(f"Sample: {wildcards.sample}\n")
             f.write(f"Unclassified reads: {unclassified_pct:.2f}%\n")
             f.write(f"Threshold: {params.threshold * 100:.1f}%\n\n")
-
             if novel_fraction > params.threshold:
                 msg = f"WARNING: {unclassified_pct:.1f}% of reads are unclassified — exceeds threshold of {params.threshold * 100:.1f}%"
                 f.write(msg + "\n")
                 print(f"\n\033[1;33m  ⚠  {msg}\033[0m\n", file=sys.stderr)
                 if params.action == "stop":
-                    f.write("Pipeline halted by user setting novel_action=stop\n")
-                    raise Exception(f"Novel fraction too high for sample {wildcards.sample}. Set --novel-action warn to continue anyway.")
+                    raise Exception(f"Novel fraction too high for sample {wildcards.sample}.")
             else:
                 msg = f"OK: Novel fraction {unclassified_pct:.1f}% is within expected range."
                 f.write(msg + "\n")

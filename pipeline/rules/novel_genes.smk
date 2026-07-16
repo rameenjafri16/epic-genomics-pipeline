@@ -13,8 +13,8 @@ rule orthofinder:
         search_program = config["orthofinder"]["search_program"],
         method = config["orthofinder"]["method"],
         inflation = config["orthofinder"]["inflation"]
-    conda:
-        "../envs/orthofinder.yaml"
+    container:
+        "docker://quay.io/biocontainers/orthofinder:3.1.5--hdfd78af_0"
     threads: config["orthofinder"]["threads"]
     shell:
         """

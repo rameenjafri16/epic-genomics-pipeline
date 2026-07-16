@@ -1,7 +1,7 @@
+# ============================================================
 # POLISHING RULE
 # Tool: Medaka
-# Input: assembly.fasta + reads.fastq.gz
-# Output: polished.fasta
+# ============================================================
 
 rule medaka_polish:
     input:
@@ -15,8 +15,8 @@ rule medaka_polish:
     params:
         outdir = "runs/{sample}/03_polishing/medaka",
         model = config["medaka"]["model"]
-    conda:
-        "../envs/medaka.yaml"
+    container:
+        "docker://quay.io/biocontainers/medaka:2.2.2--py312h3050eb1_0"
     threads: config["medaka"]["threads"]
     shell:
         """

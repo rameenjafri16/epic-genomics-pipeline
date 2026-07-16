@@ -18,11 +18,8 @@ rule bakta:
         genus = "--genus " + config["bakta"]["genus"] if config["bakta"]["genus"] else "",
         species = "--species " + config["bakta"]["species"] if config["bakta"]["species"] else "",
         strain = "--strain " + config["bakta"]["strain"] if config["bakta"]["strain"] else ""
-#    conda:
-#        "../envs/bakta.yaml"
-# TODO: replace with bakta.yaml when ARM conda compatibility is resolved
-    conda:
-        "bakta_env"
+    container:
+        "docker://quay.io/biocontainers/bakta:1.12.0--pyhdfd78af_0"
     threads: config["bakta"]["threads"]
     shell:
         """
@@ -46,11 +43,9 @@ rule metacerberus:
         done = "runs/{sample}/05_annotation/metacerberus/annotation.done"
     params:
         outdir = "runs/{sample}/05_annotation/metacerberus",
-        evalue = config["metacerberus"]["hmm_evalue"]
-    conda:
-        "metacerberus"
-        #"../envs/metacerberus.yaml"
-
+        hmm_evalue = config["metacerberus"]["hmm_evalue"]
+    container:
+        "docker://quay.io/biocontainers/metacerberus:1.4.0--pyhdfd78af_2"
     threads: config["metacerberus"]["threads"]
     shell:
         """
@@ -58,7 +53,7 @@ rule metacerberus:
             --protein {input.proteins} \
             --nanopore \
             --dir-out {params.outdir} \
-            --evalue {params.evalue} \
+            --evalue {params.hmm_evalue} \
             --cpus {threads} \
             --replace
         touch {output.done}
@@ -73,10 +68,8 @@ rule microbeannotator:
         outdir = "runs/{sample}/05_annotation/microbeannotator",
         database = config["microbeannotator"]["database"],
         method = config["microbeannotator"]["method"]
-    conda:
-        #"../envs/microbeannotator.yaml"
-        "microbeannotator_env"
-
+    container:
+        "docker://quay.io/biocontainers/microbeannotator:2.0.5--pyhdfd78af_0"
     threads: config["microbeannotator"]["threads"]
     shell:
         """

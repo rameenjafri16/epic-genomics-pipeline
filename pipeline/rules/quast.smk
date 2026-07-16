@@ -1,7 +1,7 @@
+# ============================================================
 # QUAST QC RULE
 # Tool: QUAST
-# Input: assembly.fasta
-# Output: QC report
+# ============================================================
 
 rule quast:
     input:
@@ -14,8 +14,8 @@ rule quast:
     params:
         outdir = "runs/{sample}/02_quast",
         min_contig = config["quast"]["min_contig"]
-    conda:
-        "../envs/quast.yaml"
+    container:
+        "docker://quay.io/biocontainers/quast:5.3.0--py313pl5321h5ca1c30_2"
     threads: config["quast"]["threads"]
     shell:
         """
@@ -24,4 +24,4 @@ rule quast:
             --output-dir {params.outdir} \
             --min-contig {params.min_contig} \
             --threads {threads}
-	"""
+        """

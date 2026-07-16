@@ -12,8 +12,8 @@ rule pyrodigal:
     params:
         procedure = config["pyrodigal"]["procedure"],
         translation_table = config["pyrodigal"]["translation_table"]
-    conda:
-        "../envs/pyrodigal.yaml"
+    container:
+        "docker://quay.io/biocontainers/pyrodigal:3.7.1--py313h8c92656_1"
     shell:
         """
         pyrodigal \

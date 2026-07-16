@@ -6,6 +6,7 @@
 rule multiqc:
     input:
         quast = expand("runs/{sample}/02_quast/report.html", sample=SAMPLES),
+        busco = expand("runs/{sample}/06_qc/busco/busco.done", sample=SAMPLES),
         checkm2 = expand("runs/{sample}/06_qc/checkm2/quality_report.tsv", sample=SAMPLES),
         taxonomy = expand("runs/{sample}/08_taxonomy/taxonomy.done", sample=SAMPLES)
     output:
@@ -13,8 +14,8 @@ rule multiqc:
     params:
         outdir = "runs/multiqc",
         runs_dir = "runs/"
-    conda:
-        "../envs/multiqc.yaml"
+    container:
+        "docker://quay.io/biocontainers/multiqc:1.35--pyhdfd78af_1"
     shell:
         """
         multiqc \

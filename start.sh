@@ -304,8 +304,7 @@ with open('pipeline/config/run_config_runtime.json', 'w') as f:
 # Run Snakemake
 mkdir -p logs
 snakemake \
-    --use-conda \
-    --conda-frontend conda \
+    --use-singularity \
     -s pipeline/Snakefile \
     --configfile pipeline/config/run_config_runtime.json \
     --cores $CORES \

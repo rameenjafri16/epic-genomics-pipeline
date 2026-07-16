@@ -1,25 +1,87 @@
 # TAXONOMY AND PHYLOGENY RULES
-# Tools: FastANI, GTDB-Tk, MUSCLE, FastTree2
+# Tools: vsearch, FastANI, GTDB-Tk, MUSCLE, FastTree2
 # Input: polished.fasta
 # Output: taxonomy.done (marker file)
 # User selects FastANI, GTDB-Tk, or both via config
 
+rule vsearch_16S:
+    input:
+        sixteens = "runs/{sample}/05_annotation/bakta/16S.fna"
+    output:
+        hits = "runs/{sample}/08_taxonomy/vsearch/taxonomy_hit.tsv"
+    params:
+        db = config["taxonomy"]["vsearch_db"],
+        identity = 0.97
+    container:
+        "docker://quay.io/biocontainers/vsearch:2.31.0--hd2be7a0_0"
+    shell:
+        """
+        mkdir -p runs/{wildcards.sample}/08_taxonomy/vsearch
+        vsearch \
+            --usearch_global {input.sixteens} \
+            --db {params.db} \
+            --blast6out {output.hits} \
+            --id {params.identity} \
+            --maxhits 1 \
+            --notrunclabels \
+            --threads 1
+        """
+
+rule download_references:
+    input:
+        hits = "runs/{sample}/08_taxonomy/vsearch/taxonomy_hit.tsv"
+    output:
+        reference_list = "runs/{sample}/08_taxonomy/references/reference_list.txt"
+    params:
+        outdir = "runs/{sample}/08_taxonomy/references"
+    shell:
+        """
+        mkdir -p {params.outdir}
+        TAXON=$(awk -F'\t' '{{split($2,a,";"); print a[7]}}' {input.hits} | \
+            head -1 | sed 's/^ //' | cut -d' ' -f1,2)
+        echo "Downloading references for: $TAXON"
+        datasets download genome taxon "$TAXON" \
+            --assembly-source RefSeq \
+            --assembly-level complete \
+            --include genome \
+            --filename {params.outdir}/references.zip
+        cd {params.outdir}
+        unzip -o references.zip
+        find {params.outdir}/ncbi_dataset/data -name "*.fna" > {output.reference_list}
+        """
+
+rule extract_16S:
+    input:
+        ffn = "runs/{sample}/05_annotation/bakta/polished.ffn",
+        done = "runs/{sample}/05_annotation/bakta/annotation.done"
+    output:
+        sixteens = "runs/{sample}/05_annotation/bakta/16S.fna"
+    run:
+        from Bio import SeqIO
+        records = []
+        for rec in SeqIO.parse(input.ffn, "fasta"):
+            if "16S ribosomal RNA" in rec.description:
+                records.append(rec)
+        SeqIO.write(records, output.sixteens, "fasta")
+        print(f"Extracted {len(records)} 16S sequences")
+
 rule fastani:
     input:
-        polished = "runs/{sample}/03_polishing/medaka/polished.fasta"
+        polished = "runs/{sample}/03_polishing/medaka/polished.fasta",
+        reference_list = "runs/{sample}/08_taxonomy/references/reference_list.txt"
     output:
         ani = "runs/{sample}/08_taxonomy/fastani/ani_results.tsv"
     params:
-        reference_list = config["fastani"]["reference_list"],
         min_fraction = config["fastani"]["min_fraction"]
-    conda:
-        "../envs/fastani.yaml"
+    container:
+        "docker://quay.io/biocontainers/fastani:1.34--hb66fcc3_7"
     threads: config["fastani"]["threads"]
     shell:
         """
+        mkdir -p runs/{wildcards.sample}/08_taxonomy/fastani
         fastANI \
             -q {input.polished} \
-            --rl {params.reference_list} \
+            --rl {input.reference_list} \
             -o {output.ani} \
             --minFraction {params.min_fraction} \
             -t {threads}
@@ -34,8 +96,8 @@ rule gtdbtk:
         outdir = "runs/{sample}/08_taxonomy/gtdbtk",
         database = config["gtdbtk"]["database"],
         min_af = config["gtdbtk"]["min_af"]
-    conda:
-        "../envs/gtdbtk.yaml"
+    container:
+        "docker://quay.io/biocontainers/gtdbtk:2.4.0--pyhdfd78af_0"
     threads: config["gtdbtk"]["threads"]
     shell:
         """
@@ -48,30 +110,18 @@ rule gtdbtk:
             --cpus {threads}
         touch {output.done}
         """
-rule extract_16S:
-    input:
-        ffn = "runs/{sample}/05_annotation/bakta/polished.ffn"
-    output:
-        sixteens = "runs/{sample}/05_annotation/bakta/16S.fna"
-    run:
-        from Bio import SeqIO
-        records = []
-        for rec in SeqIO.parse(input.ffn, "fasta"):
-            if "16S ribosomal RNA" in rec.description:
-                records.append(rec)
-        SeqIO.write(records, output.sixteens, "fasta")
-        print(f"Extracted {len(records)} 16S sequences")
 
 rule muscle:
     input:
         sixteens = "runs/{sample}/05_annotation/bakta/16S.fna"
     output:
         alignment = "runs/{sample}/08_taxonomy/phylogeny/alignment.fasta"
-    conda:
-        "../envs/phylogeny.yaml"
+    container:
+        "docker://quay.io/biocontainers/muscle:5.3--h9948957_3"
     threads: config["muscle"]["threads"]
     shell:
         """
+        mkdir -p runs/{wildcards.sample}/08_taxonomy/phylogeny
         muscle \
             -align {input.sixteens} \
             -output {output.alignment} \
@@ -86,8 +136,8 @@ rule fasttree2:
     params:
         model_flag = "-gtr" if config["fasttree2"]["model"] == "GTR" else "-jtt",
         gamma_flag = "-gamma" if config["fasttree2"]["gamma"] else ""
-    conda:
-        "../envs/phylogeny.yaml"
+    container:
+        "docker://quay.io/biocontainers/fasttree:2.2.0--h7b50bb2_1"
     shell:
         """
         FastTree \
