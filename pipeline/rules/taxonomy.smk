@@ -37,17 +37,24 @@ rule download_references:
     shell:
         """
         mkdir -p {params.outdir}
-        TAXON=$(awk -F'\t' '{{split($2,a,";"); print a[7]}}' {input.hits} | \
-            head -1 | sed 's/^ //' | cut -d' ' -f1,2)
+
+        TAXON=$(awk -F'\t' '{{split($2,a,";"); print a[6]}}' {input.hits} | \
+            grep -v "UCG\|metagenome\|uncultured" | \
+            head -1 | sed 's/^ //')
+        if [ -z "$TAXON" ]; then
+            TAXON=$(awk -F'\t' '{{split($2,a,";"); print a[5]}}' {input.hits} | \
+                grep -v "UCG\|metagenome\|uncultured" | \
+                head -1 | sed 's/^ //')
+        fi
+
         echo "Downloading references for: $TAXON"
         datasets download genome taxon "$TAXON" \
             --assembly-source RefSeq \
             --assembly-level complete \
             --include genome \
             --filename {params.outdir}/references.zip
-        cd {params.outdir}
-        unzip -o references.zip
-        find {params.outdir}/ncbi_dataset/data -name "*.fna" > {output.reference_list}
+        unzip -o {params.outdir}/references.zip -d {params.outdir}/
+        find {params.outdir}/ncbi_dataset/data -name "*.fna" -type f > {output.reference_list}
         """
 
 rule extract_16S:
@@ -65,6 +72,7 @@ rule extract_16S:
         SeqIO.write(records, output.sixteens, "fasta")
         print(f"Extracted {len(records)} 16S sequences")
 
+
 rule fastani:
     input:
         polished = "runs/{sample}/03_polishing/medaka/polished.fasta",
@@ -79,12 +87,30 @@ rule fastani:
     shell:
         """
         mkdir -p runs/{wildcards.sample}/08_taxonomy/fastani
-        fastANI \
-            -q {input.polished} \
-            --rl {input.reference_list} \
-            -o {output.ani} \
-            --minFraction {params.min_fraction} \
-            -t {threads}
+
+        FOUND=0
+        FRACTION=0.85
+        while [ $FOUND -eq 0 ] && (( $(echo "$FRACTION >= 0.3" | bc -l) )); do
+            echo "Trying FastANI with minFraction=$FRACTION"
+            fastANI \
+                -q {input.polished} \
+                --rl {input.reference_list} \
+                -o {output.ani} \
+                --minFraction $FRACTION \
+                -t {threads}
+            if [ -s {output.ani} ]; then
+                echo "Hit found at minFraction=$FRACTION"
+                FOUND=1
+            else
+                echo "No hit at minFraction=$FRACTION, lowering threshold..."
+                FRACTION=$(echo "$FRACTION - 0.05" | bc -l)
+            fi
+        done
+
+        if [ $FOUND -eq 0 ]; then
+            echo "NO_ANI_HIT: No reference genome found at any threshold (minimum 0.3)" > {output.ani}
+            echo "Sample {wildcards.sample} has no close reference genome available"
+        fi
         """
 
 rule gtdbtk:

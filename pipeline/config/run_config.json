@@ -220,7 +220,7 @@
     },
 
     "taxonomy": {
-        "vsearch_db": "/Users/rameenjafri/databases/silva/SILVA_138.1_SSURef_NR99_tax_silva.fasta.gz",
+        "vsearch_db": "/project/def-cottenie/rjafri/databases/silva/SILVA_138.1_SSURef_NR99_tax_silva.fasta.gz",
         "_vsearch_db_comment": "Path to SILVA SSU NR99 database for 16S taxonomy assignment.",
         "reference_mode": "auto",
         "_reference_mode_comment": "Valid values: 'auto' (vsearch + NCBI download), 'manual' (provide reference_list)",

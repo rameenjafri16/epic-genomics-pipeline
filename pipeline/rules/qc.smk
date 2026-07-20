@@ -32,7 +32,8 @@ rule busco:
     params:
         outdir = "runs/{sample}/06_qc/busco",
         lineage = config["busco"]["lineage"],
-        mode = config["busco"]["mode"]
+        mode = config["busco"]["mode"],
+        download_path = "/project/def-cottenie/rjafri/databases/busco"
     container:
         "docker://quay.io/biocontainers/busco:5.8.3--pyhdfd78af_0"
     threads: config["busco"]["threads"]
@@ -44,6 +45,8 @@ rule busco:
             -l {params.lineage} \
             -m {params.mode} \
             -c {threads} \
+            --download_path {params.download_path} \
+            --offline \
             --force
         touch {output.done}
         """
