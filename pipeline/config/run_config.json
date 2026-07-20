@@ -29,7 +29,7 @@
     },
 
     "kraken2": {
-        "database": "/Users/rameenjafri/BINF_DESKTOP/BINF6110/lectures/lecture12/k2_standard_08_GB_20251015",
+	"database": "/project/def-cottenie/rjafri/databases/kraken2",
         "_database_comment": "Path to Kraken2 database directory.",
         "confidence": 0.0,
         "_confidence_comment": "Confidence threshold for classification. Range 0.0-1.0. Default 0.0 for Nanopore long reads — higher error rate means lower k-mer match scores even for correct classifications. Use 0.05-0.1 for Illumina short reads.",
@@ -106,7 +106,7 @@
     },
 
     "bakta": {
-        "database": "/Users/rameenjafri/bakta_db/db-light",
+        "database": "/project/def-cottenie/rjafri/databases/bakta/db",
         "_database_comment": "Absolute path to Bakta database directory. Must match installed Bakta version (1.12.0).",
 
         "database_type": "light",
@@ -128,7 +128,7 @@
     },
 
     "metacerberus": {
-        "database": "/path/to/metacerberus/db",
+	"database": "/project/def-cottenie/rjafri/databases/metacerberus",
         "_database_comment": "Absolute path to MetaCerberus database directory.",
 
         "hmm_evalue": 1e-15,
@@ -138,7 +138,7 @@
     },
 
     "microbeannotator": {
-        "database": "/Users/rameenjafri/microbeannotator_db",
+	"database": "/project/def-cottenie/rjafri/databases/microbeannotator",
         "database_general": "/path/to/microbeannotator/db",
         "_database_comment": "Absolute path to MicrobeAnnotator database directory.",
 
@@ -151,7 +151,7 @@
     },
 
     "fastani": {
-        "reference_list": "/Users/rameenjafri/BINF_DESKTOP/BINF6999_MRP/epic_genome_pipeline/runs/TGP139_GC_23_AN/08_taxonomy/references/reference_list.txt",
+	"reference_list": "runs/{sample}/08_taxonomy/references/reference_list.txt",
         "_reference_list_comment": "Path to a plain text file listing one reference genome FASTA path per line. These are the genomes your isolate will be compared against.",
 
         "min_fraction": 0.2,
@@ -161,7 +161,7 @@
     },
 
     "gtdbtk": {
-        "database": "/path/to/gtdbtk/release_data",
+	"database": "/project/def-cottenie/rjafri/databases/gtdbtk",
         "_database_comment": "Absolute path to GTDB-Tk reference data directory. Must match installed GTDB-Tk version (2.7.2). Database is approximately 60GB.",
 
         "min_af": 0.5,
@@ -199,7 +199,7 @@
     },
 
     "checkm2": {
-        "database": "/Users/rameenjafri/databases/CheckM2_database/uniref100.KO.1.dmnd",
+        "database": "/project/def-cottenie/rjafri/databases/checkm2/CheckM2_database/uniref100.KO.1.dmnd",
         "_database_comment": "Absolute path to CheckM2 database directory. Must match installed CheckM2 version (1.1.0).",
 
         "completeness_threshold": 90.0,

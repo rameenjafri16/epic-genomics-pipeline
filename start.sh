@@ -305,6 +305,7 @@ with open('pipeline/config/run_config_runtime.json', 'w') as f:
 mkdir -p logs
 snakemake \
     --use-singularity \
+    --singularity-args "--bind /project --bind /scratch --bind $HOME --bind /project/def-cottenie/rjafri/medaka_models:/usr/local/lib/python3.12/site-packages/medaka/data" \
     -s pipeline/Snakefile \
     --configfile pipeline/config/run_config_runtime.json \
     --cores $CORES \

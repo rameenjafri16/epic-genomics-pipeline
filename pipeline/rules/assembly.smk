@@ -30,7 +30,6 @@ rule flye_assembly:
             --threads {threads} \
             {params.meta_flag} \
             {params.haplotypes_flag}
-        cp {params.outdir}/assembly.fasta {output.assembly}
         """
 
 rule autocycler_assembly:
