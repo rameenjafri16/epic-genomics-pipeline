@@ -6,6 +6,8 @@
         "run_name": "my_run_001",
         "_run_name_comment": "Unique identifier for this run. Used to name output directories.",
 
+        "preprocess": "none",
+
         "assembler": "flye",
         "_assembler_comment": "Valid values: 'flye', 'autocycler'",
 
@@ -26,6 +28,12 @@
 
         "run_busco": true,
         "_run_busco_comment": "Enable BUSCO genome completeness assessment. Now enabled by default since containers fix ARM compatibility."
+    },
+    "preprocessing": {
+        "porechop_threads": 8,
+        "filtlong_min_length": 1000,
+        "filtlong_min_mean_q": 8,
+        "filtlong_target_bases": ""
     },
 
     "kraken2": {

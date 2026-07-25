@@ -17,6 +17,7 @@ DIM='\033[2m'
 NC='\033[0m'
 
 # Default values
+PREPROCESS=""
 ASSEMBLER="flye"
 ANNOTATOR="bakta"
 TAXONOMY="fastani"
@@ -110,6 +111,17 @@ print_receipt() {
     echo -e "  ${BOLD}Pipeline steps:${NC}"
     if [ "$READ_TAXONOMY" = "true" ]; then
         echo -e "    ${WHITE}[0]${NC}  Read taxonomy     ${GREEN}Kraken2+Bracken${NC}  read-level classification and abundance"; sleep 0.05
+    fi
+    if [ "$PREPROCESS" != "none" ] && [ -n "$PREPROCESS" ]; then
+        echo -e "    ${WHITE}[0b]${NC} Preprocessing     ${GREEN}NanoQ+PycoQC${NC}  read QC (always)"; sleep 0.05
+        if [ "$PREPROCESS" = "porechop" ] || [ "$PREPROCESS" = "both" ]; then
+            echo -e "                           ${GREEN}Porechop    ${NC}  adapter trimming"; sleep 0.05
+        fi
+        if [ "$PREPROCESS" = "filtlong" ] || [ "$PREPROCESS" = "both" ]; then
+            echo -e "                           ${GREEN}Filtlong    ${NC}  quality/length filtering"; sleep 0.05
+        fi
+    else
+        echo -e "    ${WHITE}[0b]${NC} Preprocessing     ${GREEN}NanoQ+PycoQC${NC}  read QC (always, no cleaning)"; sleep 0.05
     fi
     echo -e "    ${WHITE}[1]${NC}  Assembly          ${GREEN}$(printf '%-12s' $ASSEMBLER)${NC}  $ASSEMBLER_DESC"; sleep 0.05
     echo -e "    ${WHITE}[2]${NC}  QC on assembly    ${GREEN}QUAST       ${NC}  assembly statistics and contig metrics"; sleep 0.05
@@ -267,6 +279,7 @@ print_help() {
 # Parse arguments
 while [[ $# -gt 0 ]]; do
     case $1 in
+        --preprocess)   PREPROCESS="${2}"; shift 2;;
         --assembler)    ASSEMBLER="$2"; shift 2;;
         --annotator)    ANNOTATOR="$2"; shift 2;;
         --taxonomy)     TAXONOMY="$2"; shift 2;;
@@ -295,6 +308,7 @@ config['global']['run_read_taxonomy'] = True if '$READ_TAXONOMY' == 'true' else 
 config['global']['annotator'] = '$ANNOTATOR'
 config['global']['taxonomy_tool'] = '$TAXONOMY'
 config['global']['entry_point'] = '$ENTRY'
+config['global']['preprocess'] = '$PREPROCESS' if '$PREPROCESS' != '' else 'none'
 config['global']['run_busco'] = True if '$BUSCO' == 'true' else False
 config['autocycler']['use_canu'] = True if '$CANU' == 'true' else False
 with open('pipeline/config/run_config_runtime.json', 'w') as f:

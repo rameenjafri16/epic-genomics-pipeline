@@ -12,7 +12,25 @@ READ_TYPE_FLAGS = {
     "hq": "--nano-hq"
 }
 
+# ── Dynamic read path based on preprocessing flag ───────────
+def get_assembly_reads(wildcards):
+    preprocess = config["global"].get("preprocess", "none")
+    if preprocess == "both":
+        return f"runs/{wildcards.sample}/00_preprocessing/both/filtered_reads.fastq.gz"
+    elif preprocess == "porechop":
+        return f"runs/{wildcards.sample}/00_preprocessing/porechop/trimmed_reads.fastq.gz"
+    elif preprocess == "filtlong":
+        return f"runs/{wildcards.sample}/00_preprocessing/filtlong/filtered_reads.fastq.gz"
+    else:
+        return f"runs/{wildcards.sample}/input/reads.fastq.gz"
+
+# ── Check if sequencing summary exists ──────────────────────
+def get_pycoqc_targets(wildcards):
+    summary = f"runs/{wildcards}/input/sequencing_summary.txt"
+    return f"runs/{wildcards}/00_preprocessing/pycoqc/pycoqc.done"
+
 # Include rule modules
+include: "rules/preprocessing.smk"
 include: "rules/assembly.smk"
 include: "rules/read_taxonomy.smk"
 include: "rules/quast.smk"
@@ -28,6 +46,27 @@ include: "rules/report.smk"
 
 rule all:
     input:
+        # Preprocessing — NanoQ always runs
+        expand("runs/{sample}/00_preprocessing/nanoq/nanoq.done",
+               sample=SAMPLES),
+
+        # PycoQC — always attempted
+        expand("runs/{sample}/00_preprocessing/pycoqc/pycoqc.done",
+               sample=SAMPLES),
+
+        # Optional preprocessing — add targets based on preprocess flag
+        *([expand("runs/{sample}/00_preprocessing/porechop/porechop.done",
+                  sample=SAMPLES)]
+          if config["global"].get("preprocess") in ["porechop", "both"] else []),
+
+        *([expand("runs/{sample}/00_preprocessing/filtlong/filtlong.done",
+                  sample=SAMPLES)]
+          if config["global"].get("preprocess") == "filtlong" else []),
+
+        *([expand("runs/{sample}/00_preprocessing/both/filtlong.done",
+                  sample=SAMPLES)]
+          if config["global"].get("preprocess") == "both" else []),
+
         # Assembly — always runs
         expand("runs/{sample}/01_assembly/{assembler}/assembly.fasta",
                sample=SAMPLES,
