@@ -71,6 +71,31 @@ rule pycoqc_missing_summary:
         with open(output.done, 'w') as f:
             f.write(f"PycoQC skipped — sequencing_summary.txt not found for {wildcards.sample}\n")
 
+# ── NanoPlot — always runs, beautiful read QC HTML report ───
+rule nanoplot:
+    input:
+        reads = "runs/{sample}/input/reads.fastq.gz"
+    output:
+        html  = "runs/{sample}/00_preprocessing/nanoplot/NanoPlot-report.html",
+        done  = "runs/{sample}/00_preprocessing/nanoplot/nanoplot.done"
+    params:
+        outdir = "runs/{sample}/00_preprocessing/nanoplot"
+    container:
+        "docker://quay.io/biocontainers/nanoplot:1.47.1--pyhdfd78af_0"
+    threads: 4
+    shell:
+        """
+        NanoPlot \
+            --fastq {input.reads} \
+            --outdir {params.outdir} \
+            --threads {threads} \
+            --plots dot \
+            --N50 \
+            --title "{wildcards.sample}" \
+            --prefix NanoPlot-
+        touch {output.done}
+        """
+
 # ── Porechop — optional, --preprocess porechop or both ──────
 rule porechop:
     input:

@@ -50,6 +50,10 @@ rule all:
         expand("runs/{sample}/00_preprocessing/nanoq/nanoq.done",
                sample=SAMPLES),
 
+        # NanoPlot — always runs, generates HTML read QC report
+        expand("runs/{sample}/00_preprocessing/nanoplot/nanoplot.done",
+               sample=SAMPLES),
+
         # PycoQC — always attempted
         expand("runs/{sample}/00_preprocessing/pycoqc/pycoqc.done",
                sample=SAMPLES),
