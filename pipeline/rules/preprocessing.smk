@@ -29,8 +29,8 @@ rule nanoq:
         nanoq \
             --input {input.reads} \
             --json \
-            --output /dev/null \
-            --report {output.stats} \
+            --stats \
+            --report {output.stats} && \
         touch {output.done}
         """
 
@@ -106,7 +106,7 @@ rule porechop:
     params:
         threads = config["preprocessing"].get("porechop_threads", 8)
     container:
-        "docker://quay.io/biocontainers/porechop:0.2.4--py39h7cff6ad_3"
+        "docker://quay.io/biocontainers/porechop:0.2.4--py311he264feb_9"
     threads: config["preprocessing"].get("porechop_threads", 8)
     shell:
         """
@@ -140,7 +140,7 @@ rule filtlong_only:
             --min_length {params.min_length} \
             --min_mean_q {params.min_quality} \
             $target_flag \
-            {input.reads} | gzip > {output.reads}
+            {input.reads} | gzip > {output.reads} && \
         touch {output.done}
         """
 
@@ -167,7 +167,7 @@ rule filtlong_after_porechop:
             --min_length {params.min_length} \
             --min_mean_q {params.min_quality} \
             $target_flag \
-            {input.reads} | gzip > {output.reads}
+            {input.reads} | gzip > {output.reads} && \
         touch {output.done}
         """
 
@@ -186,7 +186,7 @@ rule nanoq_post:
         nanoq \
             --input {input.reads} \
             --json \
-            --output /dev/null \
-            --report {output.stats}
+            --stats \
+            --report {output.stats} && \
         touch {output.done}
         """
