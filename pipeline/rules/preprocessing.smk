@@ -76,7 +76,7 @@ rule nanoplot:
     input:
         reads = "runs/{sample}/input/reads.fastq.gz"
     output:
-        html  = "runs/{sample}/00_preprocessing/nanoplot/NanoPlot-report.html",
+        html  = "runs/{sample}/00_preprocessing/nanoplot/NanoPlot-NanoPlot-report.html",
         done  = "runs/{sample}/00_preprocessing/nanoplot/nanoplot.done"
     params:
         outdir = "runs/{sample}/00_preprocessing/nanoplot"
