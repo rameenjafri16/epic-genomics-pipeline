@@ -44,19 +44,24 @@ rule metacerberus:
     params:
         outdir = "runs/{sample}/05_annotation/metacerberus",
         hmm_evalue = config["metacerberus"]["hmm_evalue"]
+        db_path  = config["metacerberus"]["database"]
     container:
         "docker://quay.io/biocontainers/metacerberus:1.4.0--pyhdfd78af_2"
     threads: config["metacerberus"]["threads"]
     shell:
         """
+shell:
+        """
         metacerberus.py \
             --protein {input.proteins} \
             --nanopore \
             --dir-out {params.outdir} \
+            --db-path {params.db_path} \
             --evalue {params.hmm_evalue} \
             --cpus {threads} \
             --replace
         touch {output.done}
+        """
         """
 
 rule microbeannotator:
