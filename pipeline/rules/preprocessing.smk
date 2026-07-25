@@ -31,7 +31,6 @@ rule nanoq:
             --json \
             --output /dev/null \
             --report {output.stats} \
-            --threads {threads}
         touch {output.done}
         """
 
@@ -63,15 +62,14 @@ rule pycoqc_missing_summary:
         done  = "runs/{sample}/00_preprocessing/pycoqc/pycoqc.done"
     run:
         summary = f"runs/{wildcards.sample}/input/sequencing_summary.txt"
-        if not os.path.exists(summary):
-            print("")
-            print("  ⚠  PycoQC: sequencing_summary.txt not found for sample " + wildcards.sample)
-            print("     If you are okay with skipping PycoQC, add --skip-pycoqc to your start.sh command.")
-            print("     Otherwise, place your sequencing summary file at:")
-            print(f"     runs/{wildcards.sample}/input/sequencing_summary.txt")
-            print("     and re-run.")
-            print("")
-            raise Exception(f"Missing sequencing_summary.txt for {wildcards.sample}")
+        print("")
+        print(f"  ⚠  PycoQC skipped for {wildcards.sample} — sequencing_summary.txt not found.")
+        print(f"     To enable PycoQC, place your sequencing summary at:")
+        print(f"     runs/{wildcards.sample}/input/sequencing_summary.txt")
+        print(f"     and re-run.")
+        print("")
+        with open(output.done, 'w') as f:
+            f.write(f"PycoQC skipped — sequencing_summary.txt not found for {wildcards.sample}\n")
 
 # ── Porechop — optional, --preprocess porechop or both ──────
 rule porechop:
@@ -164,7 +162,6 @@ rule nanoq_post:
             --input {input.reads} \
             --json \
             --output /dev/null \
-            --report {output.stats} \
-            --threads {threads}
+            --report {output.stats}
         touch {output.done}
         """
