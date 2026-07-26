@@ -5,15 +5,15 @@
 
 rule medaka_polish:
     input:
-        assembly = "runs/{sample}/01_assembly/{assembler}/assembly.fasta".format(
+        assembly = "prism_outputs/01_assembly/{assembler}/assembly.fasta".format(
             sample="{sample}",
             assembler=config["global"]["assembler"]
         ),
-        reads = "runs/{sample}/input/reads.fastq.gz"
+        reads = "input/seqs.fastq.gz"
     output:
-        polished = "runs/{sample}/03_polishing/medaka/polished.fasta"
+        polished = "prism_outputs/03_polishing/medaka/polished.fasta"
     params:
-        outdir = "runs/{sample}/03_polishing/medaka",
+        outdir = "prism_outputs/03_polishing/medaka",
         model = config["medaka"]["model"]
     container:
         "docker://quay.io/biocontainers/medaka:2.2.2--py312h3050eb1_0"

@@ -6,9 +6,9 @@
 
 rule vsearch_16S:
     input:
-        sixteens = "runs/{sample}/05_annotation/bakta/16S.fna"
+        sixteens = "prism_outputs/05_annotation/bakta/16S.fna"
     output:
-        hits = "runs/{sample}/08_taxonomy/vsearch/taxonomy_hit.tsv"
+        hits = "prism_outputs/08_taxonomy/vsearch/taxonomy_hit.tsv"
     params:
         db = config["taxonomy"]["vsearch_db"],
         identity = 0.97
@@ -16,7 +16,7 @@ rule vsearch_16S:
         "docker://quay.io/biocontainers/vsearch:2.31.0--hd2be7a0_0"
     shell:
         """
-        mkdir -p runs/{wildcards.sample}/08_taxonomy/vsearch
+        mkdir -p prism_outputs/08_taxonomy/vsearch
         vsearch \
             --usearch_global {input.sixteens} \
             --db {params.db} \
@@ -29,11 +29,11 @@ rule vsearch_16S:
 
 rule download_references:
     input:
-        hits = "runs/{sample}/08_taxonomy/vsearch/taxonomy_hit.tsv"
+        hits = "prism_outputs/08_taxonomy/vsearch/taxonomy_hit.tsv"
     output:
-        reference_list = "runs/{sample}/08_taxonomy/references/reference_list.txt"
+        reference_list = "prism_outputs/08_taxonomy/references/reference_list.txt"
     params:
-        outdir = "runs/{sample}/08_taxonomy/references"
+        outdir = "prism_outputs/08_taxonomy/references"
     shell:
         """
         mkdir -p {params.outdir}
@@ -59,10 +59,10 @@ rule download_references:
 
 rule extract_16S:
     input:
-        ffn = "runs/{sample}/05_annotation/bakta/polished.ffn",
-        done = "runs/{sample}/05_annotation/bakta/annotation.done"
+        ffn = "prism_outputs/05_annotation/bakta/polished.ffn",
+        done = "prism_outputs/05_annotation/bakta/annotation.done"
     output:
-        sixteens = "runs/{sample}/05_annotation/bakta/16S.fna"
+        sixteens = "prism_outputs/05_annotation/bakta/16S.fna"
     run:
         from Bio import SeqIO
         records = []
@@ -75,10 +75,10 @@ rule extract_16S:
 
 rule fastani:
     input:
-        polished = "runs/{sample}/03_polishing/medaka/polished.fasta",
-        reference_list = "runs/{sample}/08_taxonomy/references/reference_list.txt"
+        polished = "prism_outputs/03_polishing/medaka/polished.fasta",
+        reference_list = "prism_outputs/08_taxonomy/references/reference_list.txt"
     output:
-        ani = "runs/{sample}/08_taxonomy/fastani/ani_results.tsv"
+        ani = "prism_outputs/08_taxonomy/fastani/ani_results.tsv"
     params:
         min_fraction = config["fastani"]["min_fraction"]
     container:
@@ -86,7 +86,7 @@ rule fastani:
     threads: config["fastani"]["threads"]
     shell:
         """
-        mkdir -p runs/{wildcards.sample}/08_taxonomy/fastani
+        mkdir -p prism_outputs/08_taxonomy/fastani
 
         for FRACTION in 0.85 0.80 0.75 0.70 0.65 0.60 0.55 0.50 0.45 0.40 0.35 0.30; do
             echo "Trying FastANI with minFraction=$FRACTION"
@@ -108,11 +108,11 @@ rule fastani:
 
 rule gtdbtk:
     input:
-        polished = "runs/{sample}/03_polishing/medaka/polished.fasta"
+        polished = "prism_outputs/03_polishing/medaka/polished.fasta"
     output:
-        done = "runs/{sample}/08_taxonomy/gtdbtk/gtdbtk.done"
+        done = "prism_outputs/08_taxonomy/gtdbtk/gtdbtk.done"
     params:
-        outdir = "runs/{sample}/08_taxonomy/gtdbtk",
+        outdir = "prism_outputs/08_taxonomy/gtdbtk",
         database = config["gtdbtk"]["database"],
         min_af = config["gtdbtk"]["min_af"]
     container:
@@ -132,15 +132,15 @@ rule gtdbtk:
 
 rule muscle:
     input:
-        sixteens = "runs/{sample}/05_annotation/bakta/16S.fna"
+        sixteens = "prism_outputs/05_annotation/bakta/16S.fna"
     output:
-        alignment = "runs/{sample}/08_taxonomy/phylogeny/alignment.fasta"
+        alignment = "prism_outputs/08_taxonomy/phylogeny/alignment.fasta"
     container:
         "docker://quay.io/biocontainers/muscle:5.3--h9948957_3"
     threads: config["muscle"]["threads"]
     shell:
         """
-        mkdir -p runs/{wildcards.sample}/08_taxonomy/phylogeny
+        mkdir -p prism_outputs/08_taxonomy/phylogeny
         muscle \
             -align {input.sixteens} \
             -output {output.alignment} \
@@ -149,9 +149,9 @@ rule muscle:
 
 rule fasttree2:
     input:
-        alignment = "runs/{sample}/08_taxonomy/phylogeny/alignment.fasta"
+        alignment = "prism_outputs/08_taxonomy/phylogeny/alignment.fasta"
     output:
-        tree = "runs/{sample}/08_taxonomy/phylogeny/tree.nwk"
+        tree = "prism_outputs/08_taxonomy/phylogeny/tree.nwk"
     params:
         model_flag = "-gtr" if config["fasttree2"]["model"] == "GTR" else "-jtt",
         gamma_flag = "-gamma" if config["fasttree2"]["gamma"] else ""
@@ -167,10 +167,10 @@ rule fasttree2:
 
 rule taxonomy_done:
     input:
-        fastani = "runs/{sample}/08_taxonomy/fastani/ani_results.tsv" if config["global"]["taxonomy_tool"] in ["fastani", "both"] else [],
-        gtdbtk = "runs/{sample}/08_taxonomy/gtdbtk/gtdbtk.done" if config["global"]["taxonomy_tool"] in ["gtdbtk", "both"] else [],
-        tree = "runs/{sample}/08_taxonomy/phylogeny/tree.nwk"
+        fastani = "prism_outputs/08_taxonomy/fastani/ani_results.tsv" if config["global"]["taxonomy_tool"] in ["fastani", "both"] else [],
+        gtdbtk = "prism_outputs/08_taxonomy/gtdbtk/gtdbtk.done" if config["global"]["taxonomy_tool"] in ["gtdbtk", "both"] else [],
+        tree = "prism_outputs/08_taxonomy/phylogeny/tree.nwk"
     output:
-        done = "runs/{sample}/08_taxonomy/taxonomy.done"
+        done = "prism_outputs/08_taxonomy/taxonomy.done"
     shell:
         "touch {output.done}"

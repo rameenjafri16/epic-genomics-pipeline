@@ -17,10 +17,10 @@ import os
 # ── NanoQ — always runs, stats only, no reads modified ──────
 rule nanoq:
     input:
-        reads = "runs/{sample}/input/reads.fastq.gz"
+        reads = "input/seqs.fastq.gz"
     output:
-        stats = "runs/{sample}/00_preprocessing/nanoq/raw_stats.json",
-        done  = "runs/{sample}/00_preprocessing/nanoq/nanoq.done"
+        stats = "prism_outputs/00_preprocessing/nanoq/raw_stats.json",
+        done  = "prism_outputs/00_preprocessing/nanoq/nanoq.done"
     container:
         "docker://quay.io/biocontainers/nanoq:0.10.0--hec16e2b_1"
     threads: 4
@@ -37,12 +37,12 @@ rule nanoq:
 # ── PycoQC — always runs if sequencing summary present ──────
 rule pycoqc:
     input:
-        reads   = "runs/{sample}/input/reads.fastq.gz",
-        summary = "runs/{sample}/input/sequencing_summary.txt"
+        reads   = "input/seqs.fastq.gz",
+        summary = "prism_outputs/input/sequencing_summary.txt"
     output:
-        html = "runs/{sample}/00_preprocessing/pycoqc/pycoqc_report.html",
-        json = "runs/{sample}/00_preprocessing/pycoqc/pycoqc_report.json",
-        done = "runs/{sample}/00_preprocessing/pycoqc/pycoqc.done"
+        html = "prism_outputs/00_preprocessing/pycoqc/pycoqc_report.html",
+        json = "prism_outputs/00_preprocessing/pycoqc/pycoqc_report.json",
+        done = "prism_outputs/00_preprocessing/pycoqc/pycoqc.done"
     container:
         "docker://quay.io/biocontainers/pycoqc:2.5.2--py_0"
     shell:
@@ -57,29 +57,29 @@ rule pycoqc:
 # ── PycoQC missing summary — graceful error ─────────────────
 rule pycoqc_missing_summary:
     input:
-        reads = "runs/{sample}/input/reads.fastq.gz"
+        reads = "input/seqs.fastq.gz"
     output:
-        done  = "runs/{sample}/00_preprocessing/pycoqc/pycoqc.done"
+        done  = "prism_outputs/00_preprocessing/pycoqc/pycoqc.done"
     run:
-        summary = f"runs/{wildcards.sample}/input/sequencing_summary.txt"
+        summary = f"prism_outputs/input/sequencing_summary.txt"
         print("")
-        print(f"  ⚠  PycoQC skipped for {wildcards.sample} — sequencing_summary.txt not found.")
+        print(f"  ⚠  PycoQC skipped for {os.path.basename(os.getcwd())} — sequencing_summary.txt not found.")
         print(f"     To enable PycoQC, place your sequencing summary at:")
-        print(f"     runs/{wildcards.sample}/input/sequencing_summary.txt")
+        print(f"     prism_outputs/input/sequencing_summary.txt")
         print(f"     and re-run.")
         print("")
         with open(output.done, 'w') as f:
-            f.write(f"PycoQC skipped — sequencing_summary.txt not found for {wildcards.sample}\n")
+            f.write(f"PycoQC skipped — sequencing_summary.txt not found for {os.path.basename(os.getcwd())}\n")
 
 # ── NanoPlot — always runs, beautiful read QC HTML report ───
 rule nanoplot:
     input:
-        reads = "runs/{sample}/input/reads.fastq.gz"
+        reads = "input/seqs.fastq.gz"
     output:
-        html  = "runs/{sample}/00_preprocessing/nanoplot/NanoPlot-NanoPlot-report.html",
-        done  = "runs/{sample}/00_preprocessing/nanoplot/nanoplot.done"
+        html  = "prism_outputs/00_preprocessing/nanoplot/NanoPlot-NanoPlot-report.html",
+        done  = "prism_outputs/00_preprocessing/nanoplot/nanoplot.done"
     params:
-        outdir = "runs/{sample}/00_preprocessing/nanoplot"
+        outdir = "prism_outputs/00_preprocessing/nanoplot"
     container:
         "docker://quay.io/biocontainers/nanoplot:1.47.1--pyhdfd78af_0"
     threads: 4
@@ -91,7 +91,7 @@ rule nanoplot:
             --threads {threads} \
             --plots dot \
             --N50 \
-            --title "{wildcards.sample}" \
+            --title "$(basename $(pwd))" \
             --prefix NanoPlot-
         touch {output.done}
         """
@@ -99,10 +99,10 @@ rule nanoplot:
 # ── Porechop — optional, --preprocess porechop or both ──────
 rule porechop:
     input:
-        reads = "runs/{sample}/input/reads.fastq.gz"
+        reads = "input/seqs.fastq.gz"
     output:
-        reads = "runs/{sample}/00_preprocessing/porechop/trimmed_reads.fastq.gz",
-        done  = "runs/{sample}/00_preprocessing/porechop/porechop.done"
+        reads = "prism_outputs/00_preprocessing/porechop/trimmed_reads.fastq.gz",
+        done  = "prism_outputs/00_preprocessing/porechop/porechop.done"
     params:
         threads = config["preprocessing"].get("porechop_threads", 8)
     container:
@@ -120,10 +120,10 @@ rule porechop:
 # ── Filtlong — optional, --preprocess filtlong ───────────────
 rule filtlong_only:
     input:
-        reads = "runs/{sample}/input/reads.fastq.gz"
+        reads = "input/seqs.fastq.gz"
     output:
-        reads = "runs/{sample}/00_preprocessing/filtlong/filtered_reads.fastq.gz",
-        done  = "runs/{sample}/00_preprocessing/filtlong/filtlong.done"
+        reads = "prism_outputs/00_preprocessing/filtlong/filtered_reads.fastq.gz",
+        done  = "prism_outputs/00_preprocessing/filtlong/filtlong.done"
     params:
         min_length  = config["preprocessing"].get("filtlong_min_length", 1000),
         min_quality = config["preprocessing"].get("filtlong_min_mean_q", 8),
@@ -147,10 +147,10 @@ rule filtlong_only:
 # ── Filtlong after Porechop — --preprocess both ──────────────
 rule filtlong_after_porechop:
     input:
-        reads = "runs/{sample}/00_preprocessing/porechop/trimmed_reads.fastq.gz"
+        reads = "prism_outputs/00_preprocessing/porechop/trimmed_reads.fastq.gz"
     output:
-        reads = "runs/{sample}/00_preprocessing/both/filtered_reads.fastq.gz",
-        done  = "runs/{sample}/00_preprocessing/both/filtlong.done"
+        reads = "prism_outputs/00_preprocessing/both/filtered_reads.fastq.gz",
+        done  = "prism_outputs/00_preprocessing/both/filtlong.done"
     params:
         min_length   = config["preprocessing"].get("filtlong_min_length", 1000),
         min_quality  = config["preprocessing"].get("filtlong_min_mean_q", 8),
@@ -176,8 +176,8 @@ rule nanoq_post:
     input:
         reads = lambda wildcards: get_assembly_reads(wildcards)
     output:
-        stats = "runs/{sample}/00_preprocessing/nanoq/cleaned_stats.json",
-        done  = "runs/{sample}/00_preprocessing/nanoq/nanoq_post.done"
+        stats = "prism_outputs/00_preprocessing/nanoq/cleaned_stats.json",
+        done  = "prism_outputs/00_preprocessing/nanoq/nanoq_post.done"
     container:
         "docker://quay.io/biocontainers/nanoq:0.10.0--hec16e2b_1"
     threads: 4

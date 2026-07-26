@@ -5,11 +5,11 @@
 
 rule orthofinder:
     input:
-        proteins = "runs/{sample}/04_gene_prediction/pyrodigal/genes.faa"
+        proteins = "prism_outputs/04_gene_prediction/pyrodigal/genes.faa"
     output:
-        done = "runs/{sample}/07_novel_genes/orthofinder/orthofinder.done"
+        done = "prism_outputs/07_novel_genes/orthofinder/orthofinder.done"
     params:
-        outdir = "runs/{sample}/07_novel_genes/orthofinder",
+        outdir = "prism_outputs/07_novel_genes/orthofinder",
         search_program = config["orthofinder"]["search_program"],
         method = config["orthofinder"]["method"],
         inflation = config["orthofinder"]["inflation"]

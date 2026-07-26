@@ -16,6 +16,9 @@ BOLD='\033[1m'
 DIM='\033[2m'
 NC='\033[0m'
 
+# Pipeline location — set PRISM_HOME to override
+PRISM_HOME="${PRISM_HOME:-$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)}"
+
 # Default values
 PREPROCESS=""
 ASSEMBLER="flye"
@@ -268,7 +271,7 @@ print_help() {
     echo -e "    ./start.sh --dry-run"
     echo ""
     echo -e "  ${BOLD}First time? Here's how to get set up:${NC}"
-    echo -e "    1. Edit ${BOLD}pipeline/config/run_config.json${NC} and set all of your database paths"
+    echo -e "    1. Edit ${BOLD}$PRISM_HOME/pipeline/config/run_config.json${NC} and set all of your database paths"
     echo -e "    2. Place reads at ${BOLD}runs/{sample_name}/input/reads.fastq.gz${NC}"
     echo -e "    3. Run ${BOLD}./start.sh --dry-run${NC} to confirm everything is running cleanly"
     echo -e "    4. Run ${BOLD}./start.sh${NC}"
@@ -301,7 +304,7 @@ print_receipt
 # Write runtime config
 python3 -c "
 import json
-with open('pipeline/config/run_config.json') as f:
+with open('$PRISM_HOME/pipeline/config/run_config.json') as f:
     config = json.load(f)
 config['global']['assembler'] = '$ASSEMBLER'
 config['global']['run_read_taxonomy'] = True if '$READ_TAXONOMY' == 'true' else False
@@ -311,7 +314,7 @@ config['global']['entry_point'] = '$ENTRY'
 config['global']['preprocess'] = '$PREPROCESS' if '$PREPROCESS' != '' else 'none'
 config['global']['run_busco'] = True if '$BUSCO' == 'true' else False
 config['autocycler']['use_canu'] = True if '$CANU' == 'true' else False
-with open('pipeline/config/run_config_runtime.json', 'w') as f:
+with open('$PRISM_HOME/pipeline/config/run_config_runtime.json', 'w') as f:
     json.dump(config, f, indent=4)
 "
 
@@ -320,8 +323,8 @@ mkdir -p logs
 snakemake \
     --use-singularity \
     --singularity-args "--bind /project --bind /scratch --bind $HOME --bind /project/def-cottenie/rjafri/medaka_models:/usr/local/lib/python3.12/site-packages/medaka/data" \
-    -s pipeline/Snakefile \
-    --configfile pipeline/config/run_config_runtime.json \
+    -s $PRISM_HOME/pipeline/Snakefile \
+    --configfile $PRISM_HOME/pipeline/config/run_config_runtime.json \
     --cores $CORES \
     --rerun-incomplete \
     --keep-going \

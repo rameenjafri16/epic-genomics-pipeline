@@ -6,12 +6,12 @@
 
 rule bakta:
     input:
-        polished = "runs/{sample}/03_polishing/medaka/polished.fasta"
+        polished = "prism_outputs/03_polishing/medaka/polished.fasta"
     output:
-        done = "runs/{sample}/05_annotation/bakta/annotation.done",
-        ffn = "runs/{sample}/05_annotation/bakta/polished.ffn"
+        done = "prism_outputs/05_annotation/bakta/annotation.done",
+        ffn = "prism_outputs/05_annotation/bakta/polished.ffn"
     params:
-        outdir = "runs/{sample}/05_annotation/bakta",
+        outdir = "prism_outputs/05_annotation/bakta",
         database = config["bakta"]["database"],
         database_type = config["bakta"]["database_type"],
         min_contig_length = config["bakta"]["min_contig_length"],
@@ -38,11 +38,11 @@ rule bakta:
 
 rule metacerberus:
     input:
-        proteins = "runs/{sample}/04_gene_prediction/pyrodigal/genes.faa"
+        proteins = "prism_outputs/04_gene_prediction/pyrodigal/genes.faa"
     output:
-        done = "runs/{sample}/05_annotation/metacerberus/annotation.done"
+        done = "prism_outputs/05_annotation/metacerberus/annotation.done"
     params:
-        outdir   = "runs/{sample}/05_annotation/metacerberus",
+        outdir   = "prism_outputs/05_annotation/metacerberus",
         hmm_evalue = config["metacerberus"]["hmm_evalue"],
         db_path  = config["metacerberus"]["database"]
     conda:
@@ -63,11 +63,11 @@ rule metacerberus:
 
 rule microbeannotator:
     input:
-        proteins = "runs/{sample}/04_gene_prediction/pyrodigal/genes.faa"
+        proteins = "prism_outputs/04_gene_prediction/pyrodigal/genes.faa"
     output:
-        done = "runs/{sample}/05_annotation/microbeannotator/annotation.done"
+        done = "prism_outputs/05_annotation/microbeannotator/annotation.done"
     params:
-        outdir = "runs/{sample}/05_annotation/microbeannotator",
+        outdir = "prism_outputs/05_annotation/microbeannotator",
         database = config["microbeannotator"]["database"],
         method = config["microbeannotator"]["method"]
     container:

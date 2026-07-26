@@ -2,8 +2,9 @@
 
 configfile: "pipeline/config/run_config_runtime.json"
 
-# Discover samples from runs directory
-SAMPLES, = glob_wildcards("runs/{sample}/input/reads.fastq.gz")
+# Single sample mode — get sample name from current directory
+import os
+SAMPLES = [os.path.basename(os.getcwd())]
 
 # Read type flag mapping for Flye
 READ_TYPE_FLAGS = {
@@ -16,18 +17,18 @@ READ_TYPE_FLAGS = {
 def get_assembly_reads(wildcards):
     preprocess = config["global"].get("preprocess", "none")
     if preprocess == "both":
-        return f"runs/{wildcards.sample}/00_preprocessing/both/filtered_reads.fastq.gz"
+        return f"prism_outputs/00_preprocessing/both/filtered_reads.fastq.gz"
     elif preprocess == "porechop":
-        return f"runs/{wildcards.sample}/00_preprocessing/porechop/trimmed_reads.fastq.gz"
+        return f"prism_outputs/00_preprocessing/porechop/trimmed_reads.fastq.gz"
     elif preprocess == "filtlong":
-        return f"runs/{wildcards.sample}/00_preprocessing/filtlong/filtered_reads.fastq.gz"
+        return f"prism_outputs/00_preprocessing/filtlong/filtered_reads.fastq.gz"
     else:
-        return f"runs/{wildcards.sample}/input/reads.fastq.gz"
+        return f"input/seqs.fastq.gz"
 
 # ── Check if sequencing summary exists ──────────────────────
 def get_pycoqc_targets(wildcards):
-    summary = f"runs/{wildcards}/input/sequencing_summary.txt"
-    return f"runs/{wildcards}/00_preprocessing/pycoqc/pycoqc.done"
+    summary = f"input/sequencing_summary.txt"
+    return "prism_outputs/00_preprocessing/pycoqc/pycoqc.done"
 
 # Include rule modules
 include: "rules/preprocessing.smk"
@@ -47,76 +48,76 @@ include: "rules/report.smk"
 rule all:
     input:
         # Preprocessing — NanoQ always runs
-        expand("runs/{sample}/00_preprocessing/nanoq/nanoq.done",
+        expand("prism_outputs/00_preprocessing/nanoq/nanoq.done",
                sample=SAMPLES),
 
         # NanoPlot — always runs, generates HTML read QC report
-        expand("runs/{sample}/00_preprocessing/nanoplot/nanoplot.done",
+        expand("prism_outputs/00_preprocessing/nanoplot/nanoplot.done",
                sample=SAMPLES),
 
         # PycoQC — always attempted
-        expand("runs/{sample}/00_preprocessing/pycoqc/pycoqc.done",
+        expand("prism_outputs/00_preprocessing/pycoqc/pycoqc.done",
                sample=SAMPLES),
 
         # Optional preprocessing — add targets based on preprocess flag
-        *([expand("runs/{sample}/00_preprocessing/porechop/porechop.done",
+        *([expand("prism_outputs/00_preprocessing/porechop/porechop.done",
                   sample=SAMPLES)]
           if config["global"].get("preprocess") in ["porechop", "both"] else []),
 
-        *([expand("runs/{sample}/00_preprocessing/filtlong/filtlong.done",
+        *([expand("prism_outputs/00_preprocessing/filtlong/filtlong.done",
                   sample=SAMPLES)]
           if config["global"].get("preprocess") == "filtlong" else []),
 
-        *([expand("runs/{sample}/00_preprocessing/both/filtlong.done",
+        *([expand("prism_outputs/00_preprocessing/both/filtlong.done",
                   sample=SAMPLES)]
           if config["global"].get("preprocess") == "both" else []),
 
         # Assembly — always runs
-        expand("runs/{sample}/01_assembly/{assembler}/assembly.fasta",
+        expand("prism_outputs/01_assembly/{assembler}/assembly.fasta",
                sample=SAMPLES,
                assembler=config["global"]["assembler"]),
 
         # QUAST — always runs after assembly
-        expand("runs/{sample}/02_quast/report.html",
+        expand("prism_outputs/02_quast/report.html",
                sample=SAMPLES),
 
         # Polishing — always runs
-        expand("runs/{sample}/03_polishing/medaka/polished.fasta",
+        expand("prism_outputs/03_polishing/medaka/polished.fasta",
                sample=SAMPLES),
 
         # Gene prediction — always runs
-        expand("runs/{sample}/04_gene_prediction/pyrodigal/genes.faa",
+        expand("prism_outputs/04_gene_prediction/pyrodigal/genes.faa",
                sample=SAMPLES),
 
         # Annotation — user selects tool
-        expand("runs/{sample}/05_annotation/{annotator}/annotation.done",
+        expand("prism_outputs/05_annotation/{annotator}/annotation.done",
                sample=SAMPLES,
                annotator=config["global"]["annotator"]),
 
         # QC — always runs on polished assembly
-        expand("runs/{sample}/06_qc/checkm2/quality_report.tsv",
+        expand("prism_outputs/06_qc/checkm2/quality_report.tsv",
                sample=SAMPLES),
 
         # Novel genes — always runs
-        expand("runs/{sample}/07_novel_genes/orthofinder/orthofinder.done",
+        expand("prism_outputs/07_novel_genes/orthofinder/orthofinder.done",
                sample=SAMPLES),
 
         # Taxonomy — conditional on user choice
-        expand("runs/{sample}/08_taxonomy/fastani/ani_results.tsv",
+        expand("prism_outputs/08_taxonomy/fastani/ani_results.tsv",
                sample=SAMPLES)
         if config["global"]["taxonomy_tool"] in ["fastani", "both"] else [],
 
-        expand("runs/{sample}/08_taxonomy/gtdbtk/gtdbtk.done",
+        expand("prism_outputs/08_taxonomy/gtdbtk/gtdbtk.done",
                sample=SAMPLES)
         if config["global"]["taxonomy_tool"] in ["gtdbtk", "both"] else [],
 
         # Phylogeny — always runs after taxonomy
-        expand("runs/{sample}/08_taxonomy/phylogeny/tree.nwk",
+        expand("prism_outputs/08_taxonomy/phylogeny/tree.nwk",
                sample=SAMPLES),
         # Read-level taxonomy — optional
-        expand("runs/{sample}/00_read_taxonomy/read_taxonomy.done",
+        expand("prism_outputs/00_read_taxonomy/read_taxonomy.done",
                sample=SAMPLES)
         if config["global"].get("run_read_taxonomy", False) else [],
 
         # Final report — always runs last
-        "runs/multiqc/multiqc_report.html"
+        "prism_outputs/multiqc/multiqc_report.html"

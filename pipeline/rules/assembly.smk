@@ -5,11 +5,11 @@
 
 rule flye_assembly:
     input:
-        reads = "runs/{sample}/input/reads.fastq.gz"
+        reads = get_assembly_reads
     output:
-        assembly = "runs/{sample}/01_assembly/flye/assembly.fasta"
+        assembly = "prism_outputs/01_assembly/flye/assembly.fasta"
     params:
-        outdir = "runs/{sample}/01_assembly/flye",
+        outdir = "prism_outputs/01_assembly/flye",
         genome_size = config["flye"]["genome_size"],
         read_flag = READ_TYPE_FLAGS[config["flye"]["read_type"]],
         iterations = config["flye"]["iterations"],
@@ -34,11 +34,11 @@ rule flye_assembly:
 
 rule autocycler_assembly:
     input:
-        reads = "runs/{sample}/input/reads.fastq.gz"
+        reads = get_assembly_reads
     output:
-        assembly = "runs/{sample}/01_assembly/autocycler/assembly.fasta"
+        assembly = "prism_outputs/01_assembly/autocycler/assembly.fasta"
     params:
-        outdir = "runs/{sample}/01_assembly/autocycler",
+        outdir = "prism_outputs/01_assembly/autocycler",
         genome_size = config["flye"]["genome_size"],
         read_type = "ont_r10" if config["flye"]["read_type"] == "hq" else "ont_r9",
         use_canu = config["autocycler"].get("use_canu", False)

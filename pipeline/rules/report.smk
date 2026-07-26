@@ -5,15 +5,15 @@
 
 rule multiqc:
     input:
-        quast = expand("runs/{sample}/02_quast/report.html", sample=SAMPLES),
-        busco = expand("runs/{sample}/06_qc/busco/busco.done", sample=SAMPLES),
-        checkm2 = expand("runs/{sample}/06_qc/checkm2/quality_report.tsv", sample=SAMPLES),
-        taxonomy = expand("runs/{sample}/08_taxonomy/taxonomy.done", sample=SAMPLES)
+        quast = expand("prism_outputs/02_quast/report.html", sample=SAMPLES),
+        busco = expand("prism_outputs/06_qc/busco/busco.done", sample=SAMPLES),
+        checkm2 = expand("prism_outputs/06_qc/checkm2/quality_report.tsv", sample=SAMPLES),
+        taxonomy = expand("prism_outputs/08_taxonomy/taxonomy.done", sample=SAMPLES)
     output:
-        report = "runs/multiqc/multiqc_report.html"
+        report = "prism_outputs/multiqc/multiqc_report.html"
     params:
-        outdir = "runs/multiqc",
-        runs_dir = "runs/"
+        outdir = "prism_outputs/multiqc",
+        runs_dir = "./"
     container:
         "docker://quay.io/biocontainers/multiqc:1.35--pyhdfd78af_1"
     shell:

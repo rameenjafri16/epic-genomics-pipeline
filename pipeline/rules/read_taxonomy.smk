@@ -7,12 +7,12 @@
 
 rule kraken2:
     input:
-        reads = "runs/{sample}/input/reads.fastq.gz"
+        reads = "input/seqs.fastq.gz"
     output:
-        report = "runs/{sample}/00_read_taxonomy/kraken2/kraken_report.txt",
-        output = "runs/{sample}/00_read_taxonomy/kraken2/kraken_output.txt",
-        classified = "runs/{sample}/00_read_taxonomy/kraken2/classified.fastq",
-        unclassified = "runs/{sample}/00_read_taxonomy/kraken2/unclassified.fastq"
+        report = "prism_outputs/00_read_taxonomy/kraken2/kraken_report.txt",
+        output = "prism_outputs/00_read_taxonomy/kraken2/kraken_output.txt",
+        classified = "prism_outputs/00_read_taxonomy/kraken2/classified.fastq",
+        unclassified = "prism_outputs/00_read_taxonomy/kraken2/unclassified.fastq"
     params:
         database = config["kraken2"]["database"],
         confidence = config["kraken2"]["confidence"]
@@ -21,7 +21,7 @@ rule kraken2:
     threads: config["kraken2"]["threads"]
     shell:
         """
-        mkdir -p runs/{wildcards.sample}/00_read_taxonomy/kraken2
+        mkdir -p prism_outputs/00_read_taxonomy/kraken2
         kraken2 \
             --db {params.database} \
             --threads {threads} \
@@ -36,10 +36,10 @@ rule kraken2:
 
 rule bracken:
     input:
-        report = "runs/{sample}/00_read_taxonomy/kraken2/kraken_report.txt"
+        report = "prism_outputs/00_read_taxonomy/kraken2/kraken_report.txt"
     output:
-        bracken = "runs/{sample}/00_read_taxonomy/bracken/bracken_output.txt",
-        report = "runs/{sample}/00_read_taxonomy/bracken/bracken_report.txt"
+        bracken = "prism_outputs/00_read_taxonomy/bracken/bracken_output.txt",
+        report = "prism_outputs/00_read_taxonomy/bracken/bracken_report.txt"
     params:
         database = config["kraken2"]["database"],
         level = config["bracken"]["level"],
@@ -49,7 +49,7 @@ rule bracken:
         "docker://quay.io/biocontainers/bracken:3.1p1--hc52dbad_0"
     shell:
         """
-        mkdir -p runs/{wildcards.sample}/00_read_taxonomy/bracken
+        mkdir -p prism_outputs/00_read_taxonomy/bracken
         CLASSIFIED=$(grep -v "^%" {input.report} | \
             awk '$4 != "U"' | awk '{{sum += $2}} END {{print sum+0}}')
         if [ "$CLASSIFIED" -lt "{params.threshold}" ]; then
@@ -70,9 +70,9 @@ rule bracken:
 
 rule novel_fraction_report:
     input:
-        report = "runs/{sample}/00_read_taxonomy/kraken2/kraken_report.txt"
+        report = "prism_outputs/00_read_taxonomy/kraken2/kraken_report.txt"
     output:
-        novel_report = "runs/{sample}/00_read_taxonomy/novel_fraction_report.txt"
+        novel_report = "prism_outputs/00_read_taxonomy/novel_fraction_report.txt"
     params:
         threshold = config["kraken2"].get("novel_fraction_threshold", 0.3),
         action = config["kraken2"].get("novel_action", "warn")
@@ -89,7 +89,7 @@ rule novel_fraction_report:
         with open(output.novel_report, 'w') as f:
             f.write(f"Novel fraction report\n")
             f.write(f"====================\n")
-            f.write(f"Sample: {wildcards.sample}\n")
+            f.write(f"Sample: {os.path.basename(os.getcwd())}\n")
             f.write(f"Unclassified reads: {unclassified_pct:.2f}%\n")
             f.write(f"Threshold: {params.threshold * 100:.1f}%\n\n")
             if novel_fraction > params.threshold:
@@ -97,7 +97,7 @@ rule novel_fraction_report:
                 f.write(msg + "\n")
                 print(f"\n\033[1;33m  ⚠  {msg}\033[0m\n", file=sys.stderr)
                 if params.action == "stop":
-                    raise Exception(f"Novel fraction too high for sample {wildcards.sample}.")
+                    raise Exception(f"Novel fraction too high for sample {os.path.basename(os.getcwd())}.")
             else:
                 msg = f"OK: Novel fraction {unclassified_pct:.1f}% is within expected range."
                 f.write(msg + "\n")
@@ -105,9 +105,9 @@ rule novel_fraction_report:
 
 rule read_taxonomy_done:
     input:
-        bracken = "runs/{sample}/00_read_taxonomy/bracken/bracken_output.txt",
-        novel = "runs/{sample}/00_read_taxonomy/novel_fraction_report.txt"
+        bracken = "prism_outputs/00_read_taxonomy/bracken/bracken_output.txt",
+        novel = "prism_outputs/00_read_taxonomy/novel_fraction_report.txt"
     output:
-        done = "runs/{sample}/00_read_taxonomy/read_taxonomy.done"
+        done = "prism_outputs/00_read_taxonomy/read_taxonomy.done"
     shell:
         "touch {output.done}"

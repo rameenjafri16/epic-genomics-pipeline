@@ -5,11 +5,11 @@
 
 rule checkm2:
     input:
-        polished = "runs/{sample}/03_polishing/medaka/polished.fasta"
+        polished = "prism_outputs/03_polishing/medaka/polished.fasta"
     output:
-        report = "runs/{sample}/06_qc/checkm2/quality_report.tsv"
+        report = "prism_outputs/06_qc/checkm2/quality_report.tsv"
     params:
-        outdir = "runs/{sample}/06_qc/checkm2",
+        outdir = "prism_outputs/06_qc/checkm2",
         database = config["checkm2"]["database"]
     container:
         "docker://quay.io/biocontainers/checkm2:1.1.0--pyh7e72e81_1"
@@ -26,11 +26,11 @@ rule checkm2:
 
 rule busco:
     input:
-        polished = "runs/{sample}/03_polishing/medaka/polished.fasta"
+        polished = "prism_outputs/03_polishing/medaka/polished.fasta"
     output:
-        done = "runs/{sample}/06_qc/busco/busco.done"
+        done = "prism_outputs/06_qc/busco/busco.done"
     params:
-        outdir = "runs/{sample}/06_qc/busco",
+        outdir = "prism_outputs/06_qc/busco",
         lineage = config["busco"]["lineage"],
         mode = config["busco"]["mode"],
         download_path = "/project/def-cottenie/rjafri/databases/busco"

@@ -5,10 +5,10 @@
 
 rule pyrodigal:
     input:
-        polished = "runs/{sample}/03_polishing/medaka/polished.fasta"
+        polished = "prism_outputs/03_polishing/medaka/polished.fasta"
     output:
-        proteins = "runs/{sample}/04_gene_prediction/pyrodigal/genes.faa",
-        gff = "runs/{sample}/04_gene_prediction/pyrodigal/genes.gff"
+        proteins = "prism_outputs/04_gene_prediction/pyrodigal/genes.faa",
+        gff = "prism_outputs/04_gene_prediction/pyrodigal/genes.gff"
     params:
         procedure = config["pyrodigal"]["procedure"],
         translation_table = config["pyrodigal"]["translation_table"]
