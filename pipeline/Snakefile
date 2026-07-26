@@ -120,4 +120,7 @@ rule all:
         if config["global"].get("run_read_taxonomy", False) else [],
 
         # Final report — always runs last
-        "prism_outputs/multiqc/multiqc_report.html"
+        "prism_outputs/multiqc/multiqc_report.html",
+
+        # Final HTML report
+        expand("html/report.html", sample=SAMPLES)

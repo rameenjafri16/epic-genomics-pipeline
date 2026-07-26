@@ -23,3 +23,19 @@ rule multiqc:
             --outdir {params.outdir} \
             --force
         """
+
+rule generate_report:
+    input:
+        multiqc = "prism_outputs/multiqc/multiqc_report.html",
+        checkm2 = "prism_outputs/06_qc/checkm2/quality_report.tsv",
+        taxonomy = "prism_outputs/08_taxonomy/taxonomy.done"
+    output:
+        report = "html/report.html"
+    params:
+        script = os.path.join(workflow.basedir, "..", "pipeline/scripts/generate_isolate_report.py")
+    shell:
+        """
+        mkdir -p html
+        python3 {params.script} \
+            --output {output.report}
+        """

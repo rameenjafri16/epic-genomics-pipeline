@@ -1,0 +1,1162 @@
+#!/usr/bin/env python3
+"""
+PRISM Isolate Report Generator v3
+Generates a single self-contained HTML report per isolate.
+
+Usage:
+    python generate_isolate_report.py \
+        --sample AF5_rescued \
+        --runs_dir runs/ \
+        --output AF5_rescued_report.html
+"""
+
+import argparse
+import base64
+import json
+import os
+import re
+import glob
+from datetime import datetime
+
+
+# ── File helpers ──────────────────────────────────────────────────────────────
+
+def read_file(path):
+    if not path or not os.path.exists(path):
+        return None
+    with open(path, encoding="utf-8", errors="replace") as f:
+        return f.read()
+
+def read_binary_b64(path):
+    if not path or not os.path.exists(path):
+        return None
+    with open(path, "rb") as f:
+        return base64.b64encode(f.read()).decode("utf-8")
+
+def find_first(patterns):
+    for p in patterns:
+        matches = glob.glob(p)
+        if matches:
+            return matches[0]
+    return None
+
+
+# ── Data parsers ──────────────────────────────────────────────────────────────
+
+def parse_assembly_info(path):
+    content = read_file(path)
+    if not content:
+        return []
+    contigs = []
+    for line in content.strip().split("\n"):
+        if line.startswith("#") or not line.strip():
+            continue
+        parts = line.split("\t")
+        if len(parts) >= 5:
+            try:
+                contigs.append({
+                    "name":     parts[0],
+                    "length":   int(parts[1]),
+                    "coverage": float(parts[2]),
+                    "circular": parts[3] == "Y",
+                    "repeat":   parts[4] == "Y",
+                })
+            except:
+                pass
+    return contigs
+
+def parse_quast(path):
+    content = read_file(path)
+    if not content:
+        return {}
+    result = {}
+    for line in content.strip().split("\n"):
+        parts = line.split("\t")
+        if len(parts) == 2 and parts[0] != "Assembly":
+            result[parts[0]] = parts[1]
+    return result
+
+def parse_checkm2(path):
+    content = read_file(path)
+    if not content:
+        return {}
+    lines = [l for l in content.strip().split("\n") if not l.startswith("#")]
+    if len(lines) < 2:
+        return {}
+    headers = lines[0].split("\t")
+    values  = lines[1].split("\t")
+    return dict(zip(headers, values))
+
+def parse_busco(path):
+    content = read_file(path)
+    if not content:
+        return {}
+    result = {}
+    m = re.search(r"C:([\d.]+)%\[S:([\d.]+)%,D:([\d.]+)%\],F:([\d.]+)%,M:([\d.]+)%", content)
+    if m:
+        result["complete"]   = float(m.group(1))
+        result["single"]     = float(m.group(2))
+        result["duplicated"] = float(m.group(3))
+        result["fragmented"] = float(m.group(4))
+        result["missing"]    = float(m.group(5))
+    for val, label in re.findall(r"\t(\d+)\t(.+)", content):
+        result[label.strip()] = int(val)
+    return result
+
+def parse_bakta_txt(path):
+    content = read_file(path)
+    if not content:
+        return {}
+    result = {}
+    for line in content.strip().split("\n"):
+        if ":" in line:
+            k, _, v = line.partition(":")
+            result[k.strip()] = v.strip()
+    return result
+
+def parse_vsearch(path):
+    content = read_file(path)
+    if not content:
+        return []
+    hits = []
+    for line in content.strip().split("\n"):
+        if not line.strip():
+            continue
+        parts = line.split("\t")
+        if len(parts) >= 3:
+            tax_parts = parts[1].split(" ", 1)
+            taxonomy = tax_parts[1] if len(tax_parts) > 1 else parts[1]
+            try:
+                hits.append({
+                    "query":    parts[0].split()[0],
+                    "taxonomy": taxonomy,
+                    "identity": float(parts[2]),
+                })
+            except:
+                pass
+    return hits
+
+def parse_nanoq(path):
+    content = read_file(path)
+    if not content:
+        return {}
+    try:
+        return json.loads(content)
+    except:
+        return {}
+
+def parse_microbeannotator(path):
+    content = read_file(path)
+    if not content:
+        return []
+    rows = []
+    lines = content.strip().split("\n")
+    if not lines:
+        return []
+    for line in lines[1:]:
+        parts = line.split("\t")
+        if len(parts) >= 4:
+            try:
+                rows.append({
+                    "module":       parts[0],
+                    "name":         parts[1],
+                    "pathway":      parts[2],
+                    "group":        parts[3],
+                    "completeness": float(parts[-1]),
+                })
+            except:
+                pass
+    return rows
+
+def inline_svg(path):
+    content = read_file(path)
+    if not content:
+        return ""
+    content = re.sub(r'<\?xml[^>]*\?>', '', content)
+    content = re.sub(r'<!DOCTYPE[^>]*>', '', content)
+    return content.strip()
+
+def steal_metacerberus_sunburst(path):
+    """
+    Extract the div+script from MetaCerberus sunburst HTML.
+    Removes html/head/body/H1 tags and both plotly script tags.
+    The div already has inline Plotly.newPlot() call with full data.
+    """
+    content = read_file(path)
+    if not content:
+        return ""
+    # Remove local plotly script tag
+    content = re.sub(r'<script[^>]*src=["\']plotly[^"\']*\.min\.js["\'][^>]*>\s*</script>', '', content)
+    # Remove CDN plotly script tag
+    content = re.sub(r'<script[^>]*src=["\']https://cdn\.plot\.ly[^"\']*["\'][^>]*></script>', '', content)
+    # Remove html, head, body, H1 tags
+    content = re.sub(r'<html[^>]*>|</html>', '', content)
+    content = re.sub(r'<head[^>]*>.*?</head>', '', content, flags=re.DOTALL)
+    content = re.sub(r'<body[^>]*>|</body>', '', content)
+    content = re.sub(r'<H1[^>]*>.*?</H1>', '', content, flags=re.DOTALL)
+    content = re.sub(r'<meta[^>]*>', '', content)
+    # Fix the div height — make it fill container
+    content = re.sub(
+        r'style="height:100%; width:100%;"',
+        'style="height:520px; width:100%;"',
+        content
+    )
+    # Override paper_bgcolor and plot_bgcolor to match dark theme
+    content = content.replace('"paper_bgcolor": "white"', '"paper_bgcolor": "transparent"')
+    content = content.replace('"plot_bgcolor": "#E5ECF6"', '"plot_bgcolor": "transparent"')
+    content = content.replace('"color": "#2a3f5f"', '"color": "#e0e0f0"')
+    return content.strip()
+
+
+# ── Formatting helpers ────────────────────────────────────────────────────────
+
+def fmt_bp(x):
+    try:
+        x = int(x)
+    except:
+        return str(x)
+    if x >= 1_000_000:
+        return f"{x/1_000_000:.2f} Mb"
+    elif x >= 1_000:
+        return f"{x/1_000:.1f} kb"
+    return f"{x} bp"
+
+def assembly_stats(contigs):
+    if not contigs:
+        return 0, 0, 0, 0, 0
+    total_len = sum(c["length"] for c in contigs)
+    sorted_len = sorted([c["length"] for c in contigs], reverse=True)
+    cumsum = 0
+    n50 = 0
+    for l in sorted_len:
+        cumsum += l
+        if cumsum >= total_len / 2:
+            n50 = l
+            break
+    mean_cov = sum(c["length"] * c["coverage"] for c in contigs) / total_len
+    largest  = max(c["length"] for c in contigs)
+    return total_len, n50, mean_cov, largest, len(contigs)
+
+def assembly_health(n50, mean_cov, completeness):
+    try:
+        comp = float(completeness or 0)
+    except:
+        comp = 0
+    if n50 >= 1_000_000 and mean_cov >= 100 and comp >= 80:
+        return "excellent", "#6AB321", \
+            "Outstanding assembly.", \
+            f"N50 of {fmt_bp(n50)} at {mean_cov:.0f}× mean coverage with {comp:.1f}% completeness. Downstream results are highly trustworthy."
+    elif n50 >= 500_000 and mean_cov >= 50 and comp >= 70:
+        return "good", "#0750D4", \
+            "Solid assembly.", \
+            f"N50 of {fmt_bp(n50)} at {mean_cov:.0f}× coverage. Results are reliable."
+    elif n50 >= 100_000 and mean_cov >= 30:
+        return "fair", "#FE8403", \
+            "Moderate assembly.", \
+            f"N50 of {fmt_bp(n50)} at {mean_cov:.0f}× coverage. Interpret results with some caution."
+    else:
+        return "poor", "#F42E2A", \
+            "Highly fragmented assembly at low coverage.", \
+            f"N50 of only {fmt_bp(n50)} with {mean_cov:.0f}× coverage and {comp:.1f}% completeness. This isolate likely needs re-sequencing — treat all downstream results as preliminary."
+
+def taxonomy_lineage(vsearch_hits):
+    if not vsearch_hits:
+        return [], 0
+    tax = vsearch_hits[0]["taxonomy"]
+    identity = vsearch_hits[0]["identity"]
+    parts = [p.strip() for p in tax.split(";")]
+    labels = ["Domain", "Phylum", "Class", "Order", "Family", "Genus", "Species"]
+    return list(zip(labels[:len(parts)], parts)), identity
+
+
+# ── Rainbow colours ───────────────────────────────────────────────────────────
+
+# 8 rainbow colours for stat cards (PRISM motif)
+RAINBOW_8 = [
+    ("#FADD00", "#3a3000"),  # yellow
+    ("#F5A623", "#3a2800"),  # amber
+    ("#FE8403", "#3a1e00"),  # orange
+    ("#F42E2A", "#3a0a0a"),  # red
+    ("#6AB321", "#1a2e0a"),  # green
+    ("#00B4D8", "#00263d"),  # cyan
+    ("#0750D4", "#021040"),  # blue
+    ("#3E2B7F", "#16102e"),  # purple
+]
+
+# 6 translucent rainbow colours for NanoQ cards
+RAINBOW_6_TRANSLUCENT = [
+    ("rgba(250,221,0,0.15)",  "#FADD00"),
+    ("rgba(254,132,3,0.15)",  "#FE8403"),
+    ("rgba(244,46,42,0.15)",  "#F42E2A"),
+    ("rgba(106,179,33,0.15)", "#6AB321"),
+    ("rgba(7,80,212,0.15)",   "#0750D4"),
+    ("rgba(62,43,127,0.15)",  "#3E2B7F"),
+]
+
+
+# ── HTML generation ───────────────────────────────────────────────────────────
+
+def generate_html(sample, data):
+    contigs   = data["contigs"]
+    quast     = data["quast"]
+    checkm2   = data["checkm2"]
+    busco     = data["busco"]
+    bakta     = data["bakta"]
+    vsearch   = data["vsearch"]
+    nanoq     = data["nanoq"]
+    nanoplot_html = data["nanoplot_html"]
+    bakta_svg = data["bakta_svg"]
+    quast_html = data["quast_html"]
+    ani_raw   = data["ani"]
+    tree_nwk  = data["tree_nwk"]
+    mc_kegg_html = data["mc_kegg_html"]
+    mc_foam_html = data["mc_foam_html"]
+    ma_modules   = data["ma_modules"]
+    ma_heatmap_b64 = data["ma_heatmap_b64"]
+    ma_barplot_b64 = data["ma_barplot_b64"]
+
+    total_len, n50, mean_cov, largest, n_contigs = assembly_stats(contigs)
+    completeness  = checkm2.get("Completeness", "—")
+    contamination = checkm2.get("Contamination", "—")
+    gc = quast.get("GC (%)", bakta.get("GC", "—"))
+    hyp_n  = int(bakta.get("hypotheticals", 0) or 0)
+    cds_n  = int(bakta.get("CDSs", 1) or 1)
+    hyp_pct = round(hyp_n / cds_n * 100, 1) if cds_n > 0 else 0
+
+    health_level, health_col, health_headline, health_subtext = \
+        assembly_health(n50, mean_cov, completeness)
+
+    lineage, tax_identity = taxonomy_lineage(vsearch)
+    genus   = lineage[-2][1] if len(lineage) >= 2 else "Unknown"
+    species = lineage[-1][1] if lineage else "Unknown"
+    now = datetime.now().strftime("%Y-%m-%d %H:%M")
+
+    # ── Rainbow stat cards ──
+    stat_cards_data = [
+        ("Genome size",    fmt_bp(total_len)),
+        ("N50",            fmt_bp(n50)),
+        ("Contigs",        str(n_contigs)),
+        ("Largest contig", fmt_bp(largest)),
+        ("Mean coverage",  f"{mean_cov:.1f}×"),
+        ("GC content",     f"{gc}%"),
+        ("Completeness",   f"{completeness}%"),
+        ("Contamination",  f"{contamination}%"),
+    ]
+    stat_cards_html = ""
+    for i, (label, val) in enumerate(stat_cards_data):
+        fg, bg = RAINBOW_8[i]
+        stat_cards_html += f'<div class="stat-card" style="border-color:{fg};background:{bg}"><span class="stat-val" style="color:{fg}">{val}</span><span class="stat-lab">{label}</span></div>\n'
+
+    # ── NanoQ rainbow cards ──
+    nanoq_html = ""
+    if nanoq:
+        cards = [
+            ("Total reads",  f"{nanoq.get('reads',0):,}"),
+            ("Read N50",     fmt_bp(nanoq.get("n50", 0))),
+            ("Mean length",  f"{nanoq.get('mean_length',0):,} bp"),
+            ("Mean quality", f"Q{nanoq.get('mean_quality',0):.1f}"),
+            ("Longest read", fmt_bp(nanoq.get("longest", 0))),
+            ("Total bases",  fmt_bp(nanoq.get("bases", 0))),
+        ]
+        nanoq_html = '<div class="nanoq-grid">'
+        for i, (label, val) in enumerate(cards):
+            bg, fg = RAINBOW_6_TRANSLUCENT[i]
+            nanoq_html += f'<div class="nq-card" style="background:{bg};border-color:{fg}40"><span class="nq-val" style="color:{fg}">{val}</span><span class="nq-lab">{label}</span></div>'
+        nanoq_html += '</div>'
+
+    # ── Contig table ──
+    contig_rows = ""
+    for c in sorted(contigs, key=lambda x: -x["length"]):
+        circ = '<span class="badge badge-circ">● Circular</span>' if c["circular"] else '<span class="badge badge-lin">Linear</span>'
+        rpt  = '<span class="badge badge-rpt">Repeat</span>' if c["repeat"] else ""
+        cov_flag = ""
+        if c["coverage"] > mean_cov * 1.5:
+            cov_flag = ' <span class="badge badge-high">↑ High</span>'
+        elif c["coverage"] < mean_cov * 0.5:
+            cov_flag = ' <span class="badge badge-low">↓ Low</span>'
+        contig_rows += f"""<tr>
+            <td class="td-name">{c['name']}</td>
+            <td class="td-num">{fmt_bp(c['length'])}</td>
+            <td class="td-num">{c['coverage']:.1f}×{cov_flag}</td>
+            <td>{circ}</td>
+            <td>{rpt}</td>
+        </tr>"""
+
+    # ── Taxonomy breadcrumb ──
+    bc_html = ""
+    if lineage:
+        items = []
+        for label, val in lineage:
+            items.append(f'<div class="bc-item"><div class="bc-label">{label}</div><div class="bc-val">{val}</div></div>')
+        bc_html = '<div class="breadcrumb">' + '<div class="bc-sep">›</div>'.join(items) + '</div>'
+
+    # ── ANI ──
+    ani_html = ""
+    if ani_raw is not None:
+        ani_lines = [l for l in (ani_raw or "").strip().split("\n") if l.strip()]
+        if not ani_lines:
+            ani_html = f"""<div class="ani-box ani-novel">
+                <div class="ani-icon">🔬</div>
+                <div>
+                    <div class="ani-title">No FastANI hit detected at any threshold</div>
+                    <div class="ani-desc">Whole-genome ANI between <em>{sample}</em> and the closest Monoglobus reference (GCF_963360705.1) fell below the minimum detectable threshold even at minFraction=0.1. Combined with 16S identity of {tax_identity}% to <em>{genus}</em>, this strongly suggests <strong>{sample} is a novel species within the {genus} genus</strong> — genomically distinct from all sequenced representatives.</div>
+                </div>
+            </div>"""
+        else:
+            parts = ani_lines[0].split("\t")
+            if len(parts) >= 3:
+                ref = os.path.basename(parts[1])
+                ani_val = float(parts[2])
+                flag = "Same species — ANI ≥ 95%" if ani_val >= 95 else f"Below species threshold — likely novel (ANI = {ani_val:.2f}%)"
+                cls  = "ani-same" if ani_val >= 95 else "ani-diff"
+                ani_html = f"""<div class="ani-box {cls}">
+                    <div class="ani-val-big">{ani_val:.2f}%</div>
+                    <div>
+                        <div class="ani-title">Closest reference: {ref}</div>
+                        <div class="ani-desc">{flag}</div>
+                    </div>
+                </div>"""
+
+    # ── NanoPlot collapsible ──
+    nanoplot_section = ""
+    if nanoplot_html:
+        nanoplot_section = f"""
+<details class="tool-details">
+  <summary><span class="det-pill">1b</span>NanoPlot — read length and quality distributions</summary>
+  <div class="embed-wrap">{nanoplot_html}</div>
+  <div class="source-note">Embedded from: <code>00_preprocessing/nanoplot/NanoPlot-NanoPlot-report.html</code></div>
+</details>"""
+
+    # ── QUAST collapsible ──
+    quast_section = ""
+    if quast_html:
+        quast_section = f"""
+<details class="tool-details">
+  <summary><span class="det-pill">2</span>QUAST — full interactive assembly statistics report</summary>
+  <div class="embed-wrap quast-wrap">{quast_html}</div>
+  <div class="source-note">Full report embedded from: <code>02_quast/report.html</code></div>
+</details>"""
+
+    # ── Bakta genome map collapsible ──
+    genome_map_section = ""
+    if bakta_svg:
+        genome_map_section = f"""
+<details class="tool-details" open>
+  <summary><span class="det-pill">5a</span>Bakta — circular genome map</summary>
+  <div class="genome-map">{bakta_svg}</div>
+  <div class="source-note">Source: <code>05_annotation/bakta/polished.svg</code></div>
+</details>"""
+
+    # ── MetaCerberus collapsible ──
+    mc_section = ""
+    if mc_kegg_html or mc_foam_html:
+        kegg_block = f"""
+<details class="tool-details" open>
+  <summary><span class="det-pill">KEGG</span>KEGG functional annotation sunburst</summary>
+  {mc_kegg_html}
+  <div class="source-note">Source: <code>05_annotation/metacerberus/step_10-visualizeData/Protein_polished/sunburst_KOFam_all_KEGG.html</code></div>
+</details>""" if mc_kegg_html else ""
+
+        foam_block = f"""
+<details class="tool-details">
+  <summary><span class="det-pill">FOAM</span>FOAM functional annotation sunburst</summary>
+  {mc_foam_html}
+  <div class="source-note">Source: <code>05_annotation/metacerberus/step_10-visualizeData/Protein_polished/sunburst_KOFam_all_FOAM.html</code></div>
+</details>""" if mc_foam_html else ""
+
+        mc_section = f"""
+<div id="metacerberus" class="tool-block">
+  <div class="tool-header">
+    <span class="tool-pill">5b</span>
+    <div>
+      <div class="tool-name">MetaCerberus — HMM-based functional annotation</div>
+      <div class="tool-desc">Predicted proteins were searched against KOFam (KEGG) and FOAM databases using HMMER (E-value ≤ 1×10⁻¹⁵). HMM profiles detect remote homologs that sequence-similarity tools miss — particularly valuable for novel organisms with few close database relatives.</div>
+    </div>
+  </div>
+  {kegg_block}
+  {foam_block}
+</div>"""
+
+    # ── MicrobeAnnotator collapsible ──
+    ma_section = ""
+    if ma_modules or ma_heatmap_b64:
+        # Group by pathway group, mean completeness
+        groups = {}
+        for row in ma_modules:
+            g = row["group"]
+            if g not in groups:
+                groups[g] = []
+            groups[g].append(row["completeness"])
+        group_means = {g: round(sum(v)/len(v), 1) for g, v in groups.items()}
+        sorted_groups = sorted(group_means.items(), key=lambda x: -x[1])
+        ma_labels_js = json.dumps([g for g, _ in sorted_groups])
+        ma_values_js = json.dumps([v for _, v in sorted_groups])
+
+        pdf_blocks = ""
+        if ma_heatmap_b64:
+            pdf_blocks += f"""
+<details class="tool-details">
+  <summary><span class="det-pill">PDF</span>KEGG module completion heatmap</summary>
+  <embed src="data:application/pdf;base64,{ma_heatmap_b64}" type="application/pdf" width="100%" height="500px" style="border-radius:6px">
+  <div class="source-note">Source: <code>05_annotation/microbeannotator/metabolic_summary__heatmap.pdf</code></div>
+</details>"""
+        if ma_barplot_b64:
+            pdf_blocks += f"""
+<details class="tool-details">
+  <summary><span class="det-pill">PDF</span>Metabolism type barplot</summary>
+  <embed src="data:application/pdf;base64,{ma_barplot_b64}" type="application/pdf" width="100%" height="380px" style="border-radius:6px">
+  <div class="source-note">Source: <code>05_annotation/microbeannotator/metabolic_summary__barplot.pdf</code></div>
+</details>"""
+
+        ma_section = f"""
+<div id="microbeannotator" class="tool-block">
+  <div class="tool-header">
+    <span class="tool-pill">5c</span>
+    <div>
+      <div class="tool-name">MicrobeAnnotator — KEGG metabolic pathway reconstruction</div>
+      <div class="tool-desc">Proteins were iteratively searched against KOFam and Swissprot using Diamond (light mode). KEGG module completeness shows which metabolic pathways are fully present, partial, or absent. Each bar shows the mean completeness across all modules in that pathway group ({len(ma_modules)} modules assessed total).</div>
+    </div>
+  </div>
+  <details class="tool-details" open>
+    <summary><span class="det-pill">chart</span>Pathway group completeness</summary>
+    <div id="maChart" style="height:480px"></div>
+    <div class="source-note">Source: <code>05_annotation/microbeannotator/metabolic_summary__module_completeness.tab</code></div>
+  </details>
+  {pdf_blocks}
+</div>
+<script>
+(function(){{
+  var maLabels={ma_labels_js};
+  var maValues={ma_values_js};
+  Plotly.newPlot('maChart',[{{
+    x:maValues, y:maLabels, type:'bar', orientation:'h',
+    marker:{{
+      color:maValues.map(function(v){{
+        return v>=80?'#6AB321':v>=50?'#FADD00':v>=20?'#FE8403':'#F42E2A';
+      }}),
+      opacity:0.88,
+    }},
+    hovertemplate:'<b>%{{y}}</b><br>Mean completeness: %{{x:.1f}}%<extra></extra>',
+    text:maValues.map(function(v){{return v.toFixed(0)+'%';}}),
+    textposition:'outside',
+    textfont:{{color:'#aaaacc',size:10}},
+  }}],{{
+    paper_bgcolor:'transparent',plot_bgcolor:'#2a2a3d',
+    font:{{family:'Space Grotesk',color:'#aaaacc',size:11}},
+    xaxis:{{gridcolor:'#333355',range:[0,115],title:{{text:'Mean module completeness (%)',font:{{color:'#aaaacc'}}}},tickfont:{{color:'#aaaacc'}}}},
+    yaxis:{{gridcolor:'#333355',tickfont:{{color:'#e0e0f0',size:10}},automargin:true}},
+    margin:{{t:20,r:70,b:50,l:220}},bargap:0.25,
+  }},{{responsive:true,displayModeBar:false}});
+}})();
+</script>"""
+
+    # ── Tree ──
+    tree_section = ""
+    if tree_nwk:
+        # Build label map from vsearch hits: locus_tag -> locus_tag (identity%)
+        vsearch_map = {}
+        for hit in vsearch:
+            tag = hit['query'].split()[0]
+            vsearch_map[tag] = f"{tag} ({hit['identity']}%)"
+        # Replace locus tags in newick string with labelled versions
+        tree_nwk_labelled = tree_nwk.strip()
+        for tag, label in vsearch_map.items():
+            tree_nwk_labelled = tree_nwk_labelled.replace(tag, label.replace(' ', '_'))
+        tree_nwk_escaped = tree_nwk_labelled.replace("\\", "\\\\").replace("`", "\\`")
+        tree_section = f"""
+<div id="tree" class="tool-block">
+  <div class="tool-header">
+    <span class="tool-pill">8c</span>
+    <div>
+      <div class="tool-name">FastTree2 — Maximum likelihood phylogenetic tree</div>
+      <div class="tool-desc">16S rRNA sequences extracted by Bakta were aligned using MUSCLE 5 (PPP algorithm) and a maximum likelihood phylogenetic tree was inferred using FastTree2 (GTR+Gamma model with SH-like support values). The tree shows evolutionary relationships between the {len(vsearch)} 16S rRNA copies identified in this isolate. Use the controls to zoom, pan, and switch between rectangular and radial layouts.</div>
+    </div>
+  </div>
+  <div id="phylocanvas-tree" style="width:100%;height:420px;border-radius:8px;overflow:hidden;background:#1a1a2e"></div>
+  <script>
+  (function() {{
+    function initTree() {{
+      if (typeof phylocanvas === 'undefined') {{
+        setTimeout(initTree, 100);
+        return;
+      }}
+      var container = document.getElementById('phylocanvas-tree');
+      var tree = new phylocanvas.PhylocanvasGL(container, {{
+        size: {{ width: container.offsetWidth || 800, height: 420 }},
+        source: `{tree_nwk_escaped}`,
+        type: phylocanvas.TreeTypes.Rectangular,
+        showLabels: true,
+        showLeafLabels: true,
+        nodeSize: 8,
+        fontSize: 13,
+        fontFamily: 'Space Grotesk, sans-serif',
+        padding: 24,
+        colour: [224, 224, 240, 255],
+        strokeColour: [250, 221, 0, 200],
+        fillColour: [250, 221, 0, 255],
+        highlightColour: [254, 132, 3, 255],
+        backgroundColour: [26, 26, 46, 255],
+        branchColour: [160, 160, 200, 220],
+      }});
+      window.addEventListener('resize', function() {{
+        tree.resize(container.offsetWidth, 420);
+      }});
+    }}
+    initTree();
+  }})();
+  </script>
+  <div class="source-note">Full tree: <code>08_taxonomy/phylogeny/tree.nwk</code> · Rendered using Phylocanvas.gl</div>
+</div>"""
+
+    # ── Coverage chart JS data ──
+    cov_js = json.dumps([
+        {"name": c["name"], "coverage": c["coverage"], "length": c["length"]}
+        for c in sorted(contigs, key=lambda x: -x["length"])
+    ]) if contigs else "[]"
+
+    # ── BUSCO JS data ──
+    busco_js = json.dumps({
+        "complete":   busco.get("complete", 0),
+        "fragmented": busco.get("fragmented", 0),
+        "missing":    busco.get("missing", 0),
+    })
+
+    html = f"""<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>PRISM · {sample}</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+<script src="https://cdn.plot.ly/plotly-2.27.0.min.js"></script>
+<script src="https://unpkg.com/@phylocanvas/phylocanvas.gl@latest/dist/bundle.min.js"></script>
+<style>
+*,*::before,*::after{{box-sizing:border-box;margin:0;padding:0}}
+:root{{
+  --bg:#1e1e2e;--bg2:#232333;--bg3:#2a2a3d;--bg4:#16162a;
+  --text:#e0e0f0;--text2:#aaaacc;--border:#333355;
+  --health:{health_col};
+}}
+body{{font-family:'Space Grotesk',sans-serif;background:var(--bg);color:var(--text);font-size:15px;line-height:1.65}}
+
+/* ── Layout ── */
+.wrap{{display:flex;min-height:100vh}}
+.sidebar{{width:220px;min-width:220px;background:var(--bg4);border-right:1px solid var(--border);position:sticky;top:0;height:100vh;overflow-y:auto;padding:1.2rem 0;flex-shrink:0}}
+.main{{flex:1;padding:2rem 2.5rem;min-width:0;overflow-x:hidden}}
+
+/* ── Sidebar ── */
+.sb-logo{{padding:0 1.2rem 1.2rem;border-bottom:1px solid var(--border);margin-bottom:0.8rem}}
+.sb-prism{{font-size:1.5rem;font-weight:700;letter-spacing:0.06em;
+  background:linear-gradient(120deg,#FADD00,#FE8403,#F42E2A,#6AB321,#0750D4,#3E2B7F);
+  -webkit-background-clip:text;-webkit-text-fill-color:transparent;background-clip:text}}
+.sb-sample{{font-size:0.78rem;color:var(--text2);margin-top:3px;word-break:break-all}}
+.sb-section{{padding:0.2rem 0}}
+.sb-label{{font-size:0.6rem;font-weight:600;letter-spacing:0.1em;text-transform:uppercase;color:var(--text2);padding:0.5rem 1.2rem 0.2rem}}
+.sb-link{{display:flex;align-items:center;gap:8px;padding:0.38rem 1.2rem;font-size:0.82rem;color:var(--text2);text-decoration:none;border-left:3px solid transparent;transition:all 0.15s}}
+.sb-link:hover,.sb-link.active{{color:var(--text);background:var(--bg3);border-left-color:var(--health)}}
+.sb-dot{{width:6px;height:6px;border-radius:50%;background:var(--border);flex-shrink:0;transition:background 0.15s}}
+.sb-link.active .sb-dot{{background:var(--health)}}
+
+/* ── Health popup ── */
+.health-popup{{position:fixed;top:1.2rem;left:50%;transform:translateX(-50%);
+  background:var(--bg3);border:2px solid {health_col};border-radius:12px;
+  padding:1rem 2rem 1rem 1.2rem;max-width:540px;width:calc(100% - 2rem);
+  z-index:999;box-shadow:0 8px 40px #00000077,0 0 20px {health_col}22;
+  animation:slideIn 0.35s cubic-bezier(0.34,1.4,0.64,1);transition:opacity 0.4s}}
+@keyframes slideIn{{from{{opacity:0;transform:translateX(-50%) translateY(-20px)}}to{{opacity:1;transform:translateX(-50%) translateY(0)}}}}
+.hp-row{{display:flex;align-items:flex-start;gap:10px}}
+.hp-dot{{width:10px;height:10px;border-radius:50%;background:{health_col};box-shadow:0 0 8px {health_col};flex-shrink:0;margin-top:4px}}
+.hp-title{{font-weight:700;font-size:0.98rem;color:{health_col};margin-bottom:3px}}
+.hp-text{{font-size:0.84rem;color:var(--text2);line-height:1.5}}
+.hp-close{{position:absolute;top:0.6rem;right:0.9rem;background:none;border:none;color:var(--text2);font-size:1.4rem;cursor:pointer;line-height:1}}
+.hp-close:hover{{color:var(--text)}}
+
+/* ── Page header ── */
+.page-header{{margin-bottom:2rem;padding-bottom:1.5rem;border-bottom:1px solid var(--border)}}
+.page-title{{font-size:2.1rem;font-weight:700;color:{health_col};margin-bottom:4px}}
+.page-sub{{font-size:0.95rem;color:var(--text2)}}
+.page-meta{{font-size:0.78rem;color:var(--text2);margin-top:6px;opacity:0.6}}
+
+/* ── Stat cards — 8 across, rainbow ── */
+.stat-row{{display:grid;grid-template-columns:repeat(8,1fr);gap:9px;margin:1rem 0 1.5rem}}
+.stat-card{{border-radius:9px;padding:14px 8px;text-align:center;border:1.5px solid}}
+.stat-val{{font-size:1.35rem;font-weight:700;display:block;margin-bottom:3px;line-height:1.2}}
+.stat-lab{{font-size:0.63rem;color:var(--text2);text-transform:uppercase;letter-spacing:0.06em;display:block}}
+
+/* ── Section titles ── */
+.section-title{{display:flex;align-items:center;gap:10px;margin:2.5rem 0 0.5rem}}
+.sec-pill{{
+  padding:2px 10px;border-radius:20px;
+  background:var(--bg3);border:1px solid var(--border);
+  font-size:0.75rem;font-weight:700;color:var(--text2);
+  flex-shrink:0;
+}}
+.sec-name{{font-size:1.15rem;font-weight:600;color:var(--text)}}
+.sec-desc{{font-size:0.85rem;color:var(--text2);margin-bottom:1.2rem;line-height:1.6;max-width:860px}}
+
+/* ── Tool blocks ── */
+.tool-block{{background:var(--bg3);border-radius:10px;border:1px solid var(--border);padding:18px 22px;margin-bottom:1rem}}
+.tool-header{{display:flex;align-items:flex-start;gap:12px;margin-bottom:1rem}}
+.tool-pill{{
+  padding:2px 9px;border-radius:20px;
+  background:var(--bg2);border:1px solid var(--border);
+  font-size:0.7rem;font-weight:700;color:var(--text2);
+  flex-shrink:0;margin-top:2px;white-space:nowrap;
+}}
+.tool-name{{font-size:1rem;font-weight:600;color:var(--text);margin-bottom:3px}}
+.tool-desc{{font-size:0.83rem;color:var(--text2);line-height:1.55}}
+
+/* ── Tables — NO zebra ── */
+table{{width:100%;border-collapse:collapse;font-size:14px}}
+thead th{{
+  background:var(--bg4);color:var(--text);
+  padding:10px 14px;font-weight:600;
+  border-bottom:2px solid var(--border);text-align:left;font-size:13px;
+}}
+tbody tr{{border-bottom:1px solid var(--border);background:transparent!important}}
+tbody tr:hover{{background:var(--bg2)}}
+tbody td{{padding:10px 14px;color:var(--text2)}}
+.td-name{{color:var(--text);font-weight:500;font-family:monospace;font-size:13px}}
+.td-num{{text-align:right;font-variant-numeric:tabular-nums;color:var(--text)}}
+
+/* ── Badges ── */
+.badge{{display:inline-block;padding:2px 8px;border-radius:20px;font-size:10px;font-weight:600}}
+.badge-circ{{background:#2E1F60;color:#c8b8ff}}
+.badge-lin{{background:var(--bg2);color:var(--text2);border:1px solid var(--border)}}
+.badge-rpt{{background:#3d1010;color:#ffaaaa}}
+.badge-high{{background:#3d2800;color:#ffcc77;margin-left:4px}}
+.badge-low{{background:#3d0a0a;color:#ff9999;margin-left:4px}}
+
+/* ── Details/collapsible ── */
+details.tool-details{{background:var(--bg2);border-radius:8px;padding:12px 16px;margin-bottom:0.8rem;border:1px solid var(--border)}}
+details.tool-details summary{{cursor:pointer;font-weight:600;font-size:0.88rem;color:var(--text2);list-style:none;display:flex;align-items:center;gap:8px}}
+details.tool-details summary::-webkit-details-marker{{display:none}}
+details.tool-details summary::before{{content:"▶";font-size:9px;color:var(--text2);transition:transform 0.18s;flex-shrink:0}}
+details.tool-details[open] summary::before{{transform:rotate(90deg)}}
+details.tool-details summary:hover{{color:var(--text)}}
+details.tool-details[open] summary{{margin-bottom:10px;color:var(--text)}}
+.det-pill{{padding:1px 7px;border-radius:20px;background:var(--bg3);border:1px solid var(--border);font-size:0.65rem;font-weight:700;color:var(--text2);flex-shrink:0}}
+
+/* ── NanoQ ── */
+.nanoq-grid{{display:grid;grid-template-columns:repeat(6,1fr);gap:8px;margin:0.5rem 0 1rem}}
+.nq-card{{border-radius:8px;padding:12px 10px;text-align:center;border:1px solid}}
+.nq-val{{font-size:1.15rem;font-weight:700;display:block;margin-bottom:2px}}
+.nq-lab{{font-size:0.63rem;color:var(--text2);text-transform:uppercase;letter-spacing:0.06em}}
+
+/* ── Taxonomy breadcrumb ── */
+.breadcrumb{{display:flex;flex-wrap:wrap;align-items:center;gap:4px;margin:0.8rem 0}}
+.bc-item{{background:var(--bg2);border:1px solid var(--border);border-radius:8px;padding:6px 12px}}
+.bc-label{{font-size:0.6rem;color:var(--text2);text-transform:uppercase;letter-spacing:0.08em}}
+.bc-val{{font-size:0.9rem;font-weight:600;color:var(--text)}}
+.bc-sep{{color:var(--text2);font-size:1.1rem;opacity:0.5}}
+
+/* ── ANI ── */
+.ani-box{{display:flex;align-items:flex-start;gap:16px;background:var(--bg2);border-radius:10px;padding:16px 20px;margin:0.8rem 0;border-left:4px solid var(--border)}}
+.ani-novel{{border-left-color:#FADD00}}
+.ani-same{{border-left-color:#6AB321}}
+.ani-diff{{border-left-color:#FE8403}}
+.ani-icon{{font-size:1.8rem;flex-shrink:0}}
+.ani-val-big{{font-size:2rem;font-weight:700;color:var(--text);flex-shrink:0;min-width:90px}}
+.ani-title{{font-weight:600;color:var(--text);margin-bottom:4px}}
+.ani-desc{{font-size:0.85rem;color:var(--text2);line-height:1.55}}
+
+/* ── Genome map ── */
+.genome-map{{display:flex;justify-content:center;margin:0.5rem 0;overflow:auto}}
+.genome-map svg{{max-width:100%;height:auto;max-height:750px}}
+
+/* ── QC grid ── */
+.qc-grid{{display:grid;grid-template-columns:1fr 1fr;gap:1rem;margin:0.5rem 0}}
+.qc-card{{background:var(--bg2);border-radius:10px;padding:18px;border:1px solid var(--border)}}
+.qc-card-title{{font-size:0.75rem;font-weight:600;text-transform:uppercase;letter-spacing:0.08em;color:var(--text2);margin-bottom:1rem}}
+.qc-metric{{margin-bottom:14px}}
+.qc-label{{font-size:0.78rem;color:var(--text2);margin-bottom:4px}}
+.qc-val{{font-size:1.9rem;font-weight:700;line-height:1}}
+.qc-bar{{height:5px;border-radius:3px;background:var(--border);margin-top:6px;overflow:hidden}}
+.qc-bar-fill{{height:100%;border-radius:3px}}
+
+/* ── Hyp bar ── */
+.hyp-bar{{display:flex;height:28px;border-radius:6px;overflow:hidden;gap:2px;margin:1rem 0 0.3rem}}
+.hyp-ann{{display:flex;align-items:center;justify-content:center;font-size:11px;font-weight:600;color:white;background:#0750D4}}
+.hyp-unk{{display:flex;align-items:center;justify-content:center;font-size:11px;color:var(--text2);background:var(--bg2);border:1px solid var(--border)}}
+
+/* ── Embed ── */
+.embed-wrap{{background:white;border-radius:8px;overflow:hidden;margin:0.8rem 0;min-height:300px}}
+.quast-wrap{{min-height:580px}}
+
+/* ── Source note ── */
+.source-note{{font-size:11px;color:var(--text2);margin-top:8px;opacity:0.65}}
+.source-note code{{background:var(--bg4);padding:1px 5px;border-radius:3px;font-size:11px}}
+
+/* ── Responsive ── */
+@media(max-width:1000px){{
+  .stat-row{{grid-template-columns:repeat(4,1fr)}}
+  .nanoq-grid{{grid-template-columns:repeat(3,1fr)}}
+  .qc-grid{{grid-template-columns:1fr}}
+}}
+@media(max-width:700px){{
+  .sidebar{{display:none}}
+  .stat-row{{grid-template-columns:repeat(2,1fr)}}
+}}
+</style>
+</head>
+<body>
+
+<!-- Health popup -->
+<div class="health-popup" id="hPopup">
+  <button class="hp-close" onclick="fadePopup()">×</button>
+  <div class="hp-row">
+    <div class="hp-dot"></div>
+    <div>
+      <div class="hp-title">{health_headline}</div>
+      <div class="hp-text">{health_subtext}</div>
+    </div>
+  </div>
+</div>
+
+<div class="wrap">
+
+<!-- Sidebar -->
+<nav class="sidebar">
+  <div class="sb-logo">
+    <div class="sb-prism">PRISM</div>
+    <div class="sb-sample">{sample}</div>
+  </div>
+  <div class="sb-section">
+    <div class="sb-label">Sequencing</div>
+    <a href="#reads" class="sb-link"><div class="sb-dot"></div>Read QC</a>
+  </div>
+  <div class="sb-section">
+    <div class="sb-label">Assembly</div>
+    <a href="#assembly" class="sb-link"><div class="sb-dot"></div>Assembly overview</a>
+    <a href="#coverage" class="sb-link"><div class="sb-dot"></div>Coverage per contig</a>
+    <a href="#contigs" class="sb-link"><div class="sb-dot"></div>Contig table</a>
+    <a href="#quast" class="sb-link"><div class="sb-dot"></div>QUAST report</a>
+  </div>
+  <div class="sb-section">
+    <div class="sb-label">Annotation</div>
+    <a href="#genome-map" class="sb-link"><div class="sb-dot"></div>Genome map</a>
+    <a href="#bakta" class="sb-link"><div class="sb-dot"></div>Bakta summary</a>
+    <a href="#metacerberus" class="sb-link"><div class="sb-dot"></div>MetaCerberus</a>
+    <a href="#microbeannotator" class="sb-link"><div class="sb-dot"></div>MicrobeAnnotator</a>
+  </div>
+  <div class="sb-section">
+    <div class="sb-label">Quality</div>
+    <a href="#qc" class="sb-link"><div class="sb-dot"></div>CheckM2 + BUSCO</a>
+  </div>
+  <div class="sb-section">
+    <div class="sb-label">Taxonomy</div>
+    <a href="#taxonomy" class="sb-link"><div class="sb-dot"></div>16S lineage</a>
+    <a href="#ani" class="sb-link"><div class="sb-dot"></div>FastANI</a>
+    <a href="#tree" class="sb-link"><div class="sb-dot"></div>Phylogeny</a>
+  </div>
+</nav>
+
+<!-- Main -->
+<main class="main">
+
+<div class="page-header">
+  <div class="page-title">{sample}</div>
+  <div class="page-sub">{genus} · {species} · {tax_identity}% 16S identity to top SILVA hit</div>
+  <div class="page-meta">PRISM v1.0 · {now}</div>
+</div>
+
+<!-- READS -->
+<div id="reads">
+  <div class="section-title"><div class="sec-pill">0</div><div class="sec-name">Sequencing</div></div>
+  <div class="sec-desc">Raw reads were basecalled using Dorado 0.9.6 (SUP model). Read-level quality statistics were computed with NanoQ 0.10.0 directly on the input FASTQ before any assembly or filtering steps.</div>
+  {nanoq_html}
+  {nanoplot_section}
+</div>
+
+<!-- ASSEMBLY -->
+<div id="assembly">
+  <div class="section-title"><div class="sec-pill">1</div><div class="sec-name">Assembly</div></div>
+  <div class="sec-desc">Raw reads were assembled de novo using Flye 2.9.6 (--nano-hq mode). The draft assembly was then polished using Medaka 2.2.2 with the chemistry-matched neural network model (R9.4.1 SUP), which corrects systematic basecalling errors using the original raw reads.</div>
+  <div class="stat-row">
+    {stat_cards_html}
+  </div>
+</div>
+
+<div id="coverage" class="tool-block">
+  <div class="tool-header">
+    <span class="tool-pill">1a</span>
+    <div>
+      <div class="tool-name">Coverage per contig</div>
+      <div class="tool-desc">Mean sequencing depth for each assembled contig. The dashed line marks the overall mean ({mean_cov:.1f}×). Contigs more than 1.5× above the mean (orange) may represent plasmids or repeat elements. Contigs below half the mean (red) may be assembly artefacts.</div>
+    </div>
+  </div>
+  <div id="covChart" style="height:300px"></div>
+</div>
+
+<div id="contigs">
+  <details class="tool-details">
+    <summary><span class="det-pill">1b</span>Contig table — {n_contigs} sequences</summary>
+    <table>
+      <thead><tr><th>Contig</th><th>Length</th><th>Coverage</th><th>Topology</th><th>Flag</th></tr></thead>
+      <tbody>{contig_rows}</tbody>
+    </table>
+    <div class="source-note">Source: <code>01_assembly/flye/assembly_info.txt</code></div>
+  </details>
+</div>
+
+<div id="quast">
+  {quast_section}
+</div>
+
+<!-- ANNOTATION -->
+<div id="genome-map">
+  <div class="section-title"><div class="sec-pill">5</div><div class="sec-name">Annotation</div></div>
+  <div class="sec-desc">The polished genome was annotated using Bakta 1.12.0 (full database v6.0). Bakta performs a tiered annotation search against UniProt, NCBI non-redundant, RFAM, and ISfinder databases. Functional depth was further extended using MetaCerberus (HMM-based) and MicrobeAnnotator (metabolic pathway reconstruction).</div>
+  <details class="tool-details" open>
+    <summary><span class="det-pill">5a</span>Bakta — annotation overview</summary>
+    <div style="font-size:0.83rem;color:var(--text2);margin-bottom:1rem;line-height:1.55">Summary of annotated features. Hypothetical proteins may represent novel gene families unique to this organism.</div>
+    <table>
+      <thead><tr><th>Feature</th><th>Count</th></tr></thead>
+      <tbody>
+        <tr><td>Protein-coding genes (CDSs)</td><td class="td-num">{bakta.get('CDSs','—')}</td></tr>
+        <tr><td>Hypothetical proteins</td><td class="td-num">{bakta.get('hypotheticals','—')}</td></tr>
+        <tr><td>Pseudogenes</td><td class="td-num">{bakta.get('pseudogenes','—')}</td></tr>
+        <tr><td>tRNAs</td><td class="td-num">{bakta.get('tRNAs','—')}</td></tr>
+        <tr><td>rRNAs</td><td class="td-num">{bakta.get('rRNAs','—')}</td></tr>
+        <tr><td>ncRNAs</td><td class="td-num">{bakta.get('ncRNAs','—')}</td></tr>
+        <tr><td>CRISPR arrays</td><td class="td-num">{bakta.get('CRISPR arrays','—')}</td></tr>
+        <tr><td>Coding density</td><td class="td-num">{bakta.get('coding density','—')}%</td></tr>
+      </tbody>
+    </table>
+    <div style="margin-top:1.2rem">
+      <div style="font-size:0.75rem;color:var(--text2);margin-bottom:6px;text-transform:uppercase;letter-spacing:0.06em">Functional annotation coverage</div>
+      <div class="hyp-bar">
+        <div class="hyp-ann" style="width:{100-hyp_pct}%">{100-hyp_pct:.1f}% annotated</div>
+        <div class="hyp-unk" style="width:{hyp_pct}%">{hyp_pct}% hypothetical</div>
+      </div>
+    </div>
+    <div class="source-note">Source: <code>05_annotation/bakta/polished.txt</code> · Full annotation: <code>05_annotation/bakta/polished.tsv</code> · Hypotheticals: <code>05_annotation/bakta/polished.hypotheticals.tsv</code></div>
+  </details>
+  {genome_map_section}
+</div>
+
+{mc_section}
+
+{ma_section}
+
+<!-- QUALITY ASSESSMENT -->
+<div id="qc">
+  <div class="section-title"><div class="sec-pill">6</div><div class="sec-name">Quality Assessment</div></div>
+  <div class="sec-desc">Genome quality was evaluated using two complementary methods. CheckM2 uses a machine learning model trained on protein markers to estimate genome completeness and contamination — this approach is more accurate than marker-gene databases for novel organisms. BUSCO searches for lineage-specific single-copy orthologs that are expected to be present in every genome from that lineage.</div>
+  <div class="qc-grid">
+    <div class="qc-card">
+      <div class="qc-card-title">CheckM2 v1.1.0</div>
+      <div class="qc-metric">
+        <div class="qc-label">Completeness — fraction of expected single-copy marker genes present</div>
+        <div class="qc-val" style="color:{('#6AB321' if float(completeness or 0)>=90 else '#FE8403' if float(completeness or 0)>=70 else '#F42E2A')}">{completeness}%</div>
+        <div class="qc-bar"><div class="qc-bar-fill" style="width:{completeness or 0}%;background:{('#6AB321' if float(completeness or 0)>=90 else '#FE8403' if float(completeness or 0)>=70 else '#F42E2A')}"></div></div>
+      </div>
+      <div class="qc-metric">
+        <div class="qc-label">Contamination — duplicated marker genes suggesting mixed culture (threshold: &lt;5%)</div>
+        <div class="qc-val" style="color:{('#6AB321' if float(contamination or 0)<5 else '#FE8403' if float(contamination or 0)<10 else '#F42E2A')}">{contamination}%</div>
+        <div class="qc-bar"><div class="qc-bar-fill" style="width:{min(float(contamination or 0)*5,100)}%;background:{('#6AB321' if float(contamination or 0)<5 else '#FE8403' if float(contamination or 0)<10 else '#F42E2A')}"></div></div>
+      </div>
+      <div style="font-size:12px;color:var(--text2)">
+        Model: {checkm2.get('Completeness_Model_Used','—')}<br>
+        Translation table: {checkm2.get('Translation_Table_Used','—')}<br>
+        Coding density: {checkm2.get('Coding_Density','—')}
+      </div>
+      <div class="source-note">Source: <code>06_qc/checkm2/quality_report.tsv</code></div>
+    </div>
+    <div class="qc-card">
+      <div class="qc-card-title">BUSCO v5.8.3 · bacteria_odb10 (124 marker genes)</div>
+      <div id="buscoChart" style="height:220px"></div>
+      <div style="font-size:12px;color:var(--text2);text-align:center;margin-top:0.5rem">
+        Complete: {busco.get('complete',0):.1f}% · Fragmented: {busco.get('fragmented',0):.1f}% · Missing: {busco.get('missing',0):.1f}%
+      </div>
+      <div class="source-note">Source: <code>06_qc/busco/short_summary.specific.bacteria_odb10.busco.txt</code></div>
+    </div>
+  </div>
+</div>
+
+<!-- TAXONOMY -->
+<div id="taxonomy">
+  <div class="section-title"><div class="sec-pill">8</div><div class="sec-name">Taxonomy</div></div>
+  <div class="sec-desc">Taxonomic identity was established through two complementary approaches: 16S rRNA gene sequencing and whole-genome Average Nucleotide Identity (ANI). 16S rRNA sequences were extracted from the Bakta annotation and searched against SILVA 138.1 SSU NR99 (~510,000 sequences) using vsearch. The top hit taxonomy was used to retrieve reference genomes from NCBI for ANI comparison.</div>
+  <div class="tool-block">
+    <div class="tool-header">
+      <span class="tool-pill">8a</span>
+      <div>
+        <div class="tool-name">16S rRNA taxonomy — vsearch vs SILVA 138.1</div>
+        <div class="tool-desc">{len(vsearch)} 16S sequence(s) matched the SILVA database. The top hit identity was {tax_identity}%. Identity ≥95% is considered reliable for genus-level assignment; ≥97% for species-level.</div>
+      </div>
+    </div>
+    {bc_html}
+    <div class="source-note">Source: <code>08_taxonomy/vsearch/taxonomy_hit.tsv</code></div>
+  </div>
+  <div id="ani" class="tool-block">
+    <div class="tool-header">
+      <span class="tool-pill">8b</span>
+      <div>
+        <div class="tool-name">FastANI — whole-genome average nucleotide identity</div>
+        <div class="tool-desc">ANI is the gold standard for bacterial species delineation. Genomes with ANI ≥95% are considered the same species; ≥70% the same genus. Reference genomes for <em>{genus}</em> were downloaded from NCBI RefSeq.</div>
+      </div>
+    </div>
+    {ani_html}
+    <div class="source-note">Source: <code>08_taxonomy/fastani/ani_results.tsv</code></div>
+  </div>
+  {tree_section}
+</div>
+
+<div style="margin-top:3rem;padding-top:1.5rem;border-top:1px solid var(--border);font-size:11px;color:var(--text2);text-align:center;opacity:0.5">
+  PRISM v1.0 · Pipeline for Rapid Isolate Sequencing and Microbial characterisation ·
+  <a href="https://github.com/rameenjafri16/epic-genomics-pipeline" style="color:var(--text2)">github.com/rameenjafri16/epic-genomics-pipeline</a>
+</div>
+</main>
+</div>
+
+<script>
+function fadePopup(){{
+  var el=document.getElementById('hPopup');
+  el.style.opacity='0';
+  setTimeout(function(){{el.style.display='none'}},400);
+}}
+setTimeout(fadePopup,9000);
+
+// Coverage chart
+(function(){{
+  var covData={cov_js};
+  var meanCov={mean_cov:.2f};
+  if(!covData.length) return;
+  Plotly.newPlot('covChart',[
+    {{
+      x:covData.map(function(d){{return d.name}}),
+      y:covData.map(function(d){{return d.coverage}}),
+      type:'bar',
+      customdata:covData.map(function(d){{return d.length}}),
+      hovertemplate:'<b>%{{x}}</b><br>Coverage: %{{y:.1f}}×<br>Length: %{{customdata:,}} bp<extra></extra>',
+      marker:{{
+        color:covData.map(function(d){{
+          return d.coverage>meanCov*1.5?'#FE8403':d.coverage<meanCov*0.5?'#F42E2A':'#6AB321';
+        }}),
+        opacity:0.85,
+      }},
+    }},
+    {{
+      x:covData.map(function(d){{return d.name}}),
+      y:covData.map(function(){{return meanCov}}),
+      type:'scatter',mode:'lines',
+      line:{{color:'#666688',dash:'dash',width:1.5}},
+      hoverinfo:'skip',
+    }}
+  ],{{
+    paper_bgcolor:'transparent',plot_bgcolor:'#2a2a3d',
+    font:{{family:'Space Grotesk',color:'#aaaacc',size:11}},
+    xaxis:{{gridcolor:'#333355',tickfont:{{color:'#e0e0f0',size:10}},title:{{text:'Contig',font:{{color:'#aaaacc'}}}}}},
+    yaxis:{{gridcolor:'#333355',title:{{text:'Coverage (×)',font:{{color:'#aaaacc'}}}}}},
+    showlegend:false,margin:{{t:20,r:20,b:60,l:60}},bargap:0.25,
+  }},{{responsive:true,displayModeBar:false}});
+}})();
+
+// BUSCO donut
+(function(){{
+  var d={busco_js};
+  if(d.complete===undefined) return;
+  Plotly.newPlot('buscoChart',[{{
+    values:[d.complete,d.fragmented,d.missing],
+    labels:['Complete','Fragmented','Missing'],
+    type:'pie',hole:0.58,
+    marker:{{colors:['#0750D4','#FE8403','#555577']}},
+    textinfo:'percent',textfont:{{color:'white',size:11}},
+    hovertemplate:'<b>%{{label}}</b>: %{{value:.1f}}%<extra></extra>',
+  }}],{{
+    paper_bgcolor:'transparent',
+    font:{{family:'Space Grotesk',color:'#aaaacc',size:10}},
+    showlegend:true,
+    legend:{{orientation:'h',x:0.5,xanchor:'center',y:-0.1,font:{{color:'#aaaacc',size:10}}}},
+    margin:{{t:10,r:10,b:40,l:10}},
+    annotations:[{{
+      text:d.complete.toFixed(0)+'%',x:0.5,y:0.5,
+      xanchor:'center',yanchor:'middle',showarrow:false,
+      font:{{size:22,color:'#e0e0f0',family:'Space Grotesk'}},
+    }}],
+  }},{{responsive:true,displayModeBar:false}});
+}})();
+
+// Sidebar scroll highlighting
+(function(){{
+  var links=document.querySelectorAll('.sb-link');
+  var sections=document.querySelectorAll('[id]');
+  window.addEventListener('scroll',function(){{
+    var cur='';
+    sections.forEach(function(s){{
+      if(window.scrollY>=s.offsetTop-140) cur=s.id;
+    }});
+    links.forEach(function(l){{
+      l.classList.toggle('active',l.getAttribute('href')==='#'+cur);
+    }});
+  }}, {{passive:true}});
+}})();
+</script>
+</body>
+</html>"""
+
+    return html
+
+
+# ── Main ──────────────────────────────────────────────────────────────────────
+
+def main():
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--sample",   default=os.path.basename(os.getcwd()))
+    parser.add_argument("--runs_dir", default=".")
+    parser.add_argument("--output",   default="html/report.html")
+    args = parser.parse_args()
+
+    # New structure: called from inside isolate dir, outputs in prism_outputs/
+    base = args.runs_dir
+    sample = args.sample or os.path.basename(os.getcwd())
+    args.sample = sample
+    print(f"[PRISM] Generating report for {sample}...")
+
+    busco_path = find_first([
+        "prism_outputs/06_qc/busco/short_summary.specific.bacteria_odb10.busco.txt",
+        "prism_outputs/06_qc/busco/short_summary.*.busco.txt",
+    ])
+
+    mc_dir = "prism_outputs/05_annotation/metacerberus/step_10-visualizeData/Protein_polished"
+    mc_kegg_html = steal_metacerberus_sunburst(f"{mc_dir}/sunburst_KOFam_all_KEGG.html")
+    mc_foam_html = steal_metacerberus_sunburst(f"{mc_dir}/sunburst_KOFam_all_FOAM.html")
+
+    ma_dir = "prism_outputs/05_annotation/microbeannotator"
+    ma_modules   = parse_microbeannotator(f"{ma_dir}/metabolic_summary__module_completeness.tab")
+    ma_heatmap_b64 = read_binary_b64(f"{ma_dir}/metabolic_summary__heatmap.pdf")
+    ma_barplot_b64  = read_binary_b64(f"{ma_dir}/metabolic_summary__barplot.pdf")
+
+    data = {
+        "contigs":    parse_assembly_info("prism_outputs/01_assembly/flye/assembly_info.txt"),
+        "quast":      parse_quast("prism_outputs/02_quast/report.tsv"),
+        "checkm2":    parse_checkm2("prism_outputs/06_qc/checkm2/quality_report.tsv"),
+        "busco":      parse_busco(busco_path) if busco_path else {},
+        "bakta":      parse_bakta_txt("prism_outputs/05_annotation/bakta/polished.txt"),
+        "vsearch":    parse_vsearch("prism_outputs/08_taxonomy/vsearch/taxonomy_hit.tsv"),
+        "nanoq":      parse_nanoq("prism_outputs/00_preprocessing/nanoq/raw_stats.json"),
+        "nanoplot_html": read_file("prism_outputs/00_preprocessing/nanoplot/NanoPlot-NanoPlot-report.html"),
+        "bakta_svg":  inline_svg("prism_outputs/05_annotation/bakta/polished.svg"),
+        "quast_html": read_file("prism_outputs/02_quast/report.html"),
+        "ani":        read_file("prism_outputs/08_taxonomy/fastani/ani_results.tsv"),
+        "tree_nwk":   read_file("prism_outputs/08_taxonomy/phylogeny/tree.nwk"),
+        "mc_kegg_html":    mc_kegg_html,
+        "mc_foam_html":    mc_foam_html,
+        "ma_modules":      ma_modules,
+        "ma_heatmap_b64":  ma_heatmap_b64,
+        "ma_barplot_b64":  ma_barplot_b64,
+    }
+
+    html = generate_html(args.sample, data)
+
+    with open(args.output, "w", encoding="utf-8") as f:
+        f.write(html)
+
+    size_mb = os.path.getsize(args.output) / 1_000_000
+    print(f"[PRISM] Done — {args.output} ({size_mb:.1f} MB)")
+
+
+if __name__ == "__main__":
+    main()
