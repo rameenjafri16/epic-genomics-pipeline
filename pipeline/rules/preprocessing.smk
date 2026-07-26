@@ -91,8 +91,8 @@ rule nanoplot:
             --threads {threads} \
             --plots dot \
             --N50 \
-            --title "$(basename $(pwd))" \
-            --prefix NanoPlot-
+            --title "PRISM" \
+            --prefix NanoPlot- || true
         touch {output.done}
         """
 
