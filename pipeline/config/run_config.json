@@ -99,7 +99,7 @@
     },
 
     "medaka": {
-        "model": "r1041_e82_400bps_sup_v5.0.0",
+        "model": "r1041_e82_400bps_sup_v5.2.0",
         "_model_comment": "Full Medaka model string. Must match your sequencing chemistry and basecalling model exactly. Examples: 'r941_min_sup_g507' (R9.4.1 MinION SUP), 'r1041_e82_400bps_sup_v4.2.0' (R10.4.1 SUP). Run 'medaka tools list_models' to see all available models.",
 
         "threads": 8
