@@ -29,6 +29,7 @@ rule bakta:
             --min-contig-length {params.min_contig_length} \
             --threads {threads} \
             --force \
+            --skip-pseudo \
             {params.genus} \
             {params.species} \
             {params.strain} \
