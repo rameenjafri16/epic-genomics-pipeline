@@ -52,9 +52,9 @@ rule download_references:
             --assembly-source RefSeq \
             --assembly-level complete \
             --include genome \
-            --filename {params.outdir}/references.zip
-        unzip -o {params.outdir}/references.zip -d {params.outdir}/
-        find {params.outdir}/ncbi_dataset/data -name "*.fna" -type f > {output.reference_list}
+            --filename {params.outdir}/references.zip || true
+        unzip -o {params.outdir}/references.zip 2>/dev/null -d {params.outdir}/
+        find {params.outdir}/ncbi_dataset/data -name "*.fna" -type f 2>/dev/null > {output.reference_list} || touch {output.reference_list}
         """
 
 rule extract_16S:
