@@ -121,13 +121,9 @@ rule all:
                sample=SAMPLES)
         if config["global"]["taxonomy_tool"] in ["fastani", "both"] else [],
 
-        expand("prism_outputs/08_taxonomy/gtdbtk/gtdbtk.done",
-               sample=SAMPLES)
-        if config["global"]["taxonomy_tool"] in ["gtdbtk", "both"] else [],
+        # GTDB-Tk disabled (under construction, see taxonomy_wip.smk)
 
-        # Phylogeny — always runs after taxonomy
-        expand("prism_outputs/08_taxonomy/phylogeny/tree.nwk",
-               sample=SAMPLES),
+        # Phylogeny — disabled (under construction, see taxonomy_wip.smk)
         # Read-level taxonomy — optional
         expand("prism_outputs/00_read_taxonomy/read_taxonomy.done",
                sample=SAMPLES)
