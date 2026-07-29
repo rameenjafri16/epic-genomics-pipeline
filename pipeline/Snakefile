@@ -38,6 +38,7 @@ include: "rules/quast.smk"
 include: "rules/polishing.smk"
 include: "rules/gene_prediction.smk"
 include: "rules/annotation.smk"
+include: "rules/characterisation.smk"
 include: "rules/qc.smk"
 include: "rules/novel_genes.smk"
 include: "rules/taxonomy.smk"
@@ -101,6 +102,19 @@ rule all:
         # Novel genes — always runs
         expand("prism_outputs/07_novel_genes/orthofinder/orthofinder.done",
                sample=SAMPLES),
+
+        # Characterisation — conditional on flags
+        *([expand("prism_outputs/05_annotation/eggnog/eggnog.done",
+                  sample=SAMPLES)]
+          if config["global"].get("run_eggnog", False) else []),
+
+        *([expand("prism_outputs/05_annotation/rgi/rgi.done",
+                  sample=SAMPLES)]
+          if config["global"].get("run_rgi", False) else []),
+
+        *([expand("prism_outputs/05_annotation/antismash/antismash.done",
+                  sample=SAMPLES)]
+          if config["global"].get("run_antismash", False) else []),
 
         # Taxonomy — conditional on user choice
         expand("prism_outputs/08_taxonomy/fastani/ani_results.tsv",

@@ -1,31 +1,22 @@
 {
     "_comment": "EPIC GENOME PIPELINE - Run Configuration File",
     "_comment2": "Fill in all required fields before running. See comments for valid values.",
-
     "global": {
         "run_name": "my_run_001",
         "_run_name_comment": "Unique identifier for this run. Used to name output directories.",
-
         "preprocess": "none",
-
         "assembler": "flye",
         "_assembler_comment": "Valid values: 'flye', 'autocycler'",
-
         "annotator": "bakta",
         "_annotator_comment": "Valid values: 'bakta', 'metacerberus', 'microbeannotator'",
-
         "taxonomy_tool": "fastani",
         "_taxonomy_tool_comment": "Valid values: 'fastani', 'gtdbtk', 'both'",
-
         "entry_point": "assembly",
         "_entry_point_comment": "Which step to start from. Valid values: 'assembly', 'polishing', 'gene_prediction', 'annotation', 'taxonomy', 'novel_genes', 'qc'",
-
         "threads": 8,
         "_threads_comment": "Global default thread count. Tool-specific thread counts below will override this.",
-
         "run_read_taxonomy": false,
         "_run_read_taxonomy_comment": "Enable read-level taxonomy with Kraken2 and Bracken. Set true to run.",
-
         "run_busco": true,
         "_run_busco_comment": "Enable BUSCO genome completeness assessment. Now enabled by default since containers fix ARM compatibility."
     },
@@ -35,19 +26,17 @@
         "filtlong_min_mean_q": 8,
         "filtlong_target_bases": ""
     },
-
     "kraken2": {
-	"database": "/project/def-cottenie/rjafri/databases/kraken2",
+        "database": "/project/def-cottenie/rjafri/databases/kraken2",
         "_database_comment": "Path to Kraken2 database directory.",
         "confidence": 0.0,
-        "_confidence_comment": "Confidence threshold for classification. Range 0.0-1.0. Default 0.0 for Nanopore long reads — higher error rate means lower k-mer match scores even for correct classifications. Use 0.05-0.1 for Illumina short reads.",
+        "_confidence_comment": "Confidence threshold for classification. Range 0.0-1.0. Default 0.0 for Nanopore long reads \u2014 higher error rate means lower k-mer match scores even for correct classifications. Use 0.05-0.1 for Illumina short reads.",
         "novel_fraction_threshold": 0.3,
         "_novel_fraction_threshold_comment": "Fraction of unclassified reads that triggers action. Default 0.3 (30%).",
         "novel_action": "warn",
         "_novel_action_comment": "Action when novel fraction exceeds threshold. Valid values: warn, stop.",
         "threads": 8
     },
-
     "bracken": {
         "level": "S",
         "_level_comment": "Taxonomic level for abundance estimation. Valid values: D, P, C, O, F, G, S (domain through species). Default S for species.",
@@ -56,169 +45,121 @@
         "read_length": 300,
         "_read_length_comment": "Average read length. Must match the read length used to build the Bracken database files."
     },
-
     "flye": {
         "read_type": "hq",
         "_read_type_comment": "Valid values: 'raw' (--nano-raw), 'corrected' (--nano-corr), 'hq' (--nano-hq, for R10 SUP reads)",
-
         "genome_size": "5m",
         "_genome_size_comment": "Estimated genome size. Examples: '5m' for 5 megabases, '4.5m', '2.8m'. Required for Flye.",
-
         "min_overlap": -1,
         "_min_overlap_comment": "Minimum overlap between reads. -1 = auto-detect. Increase if assembly is fragmented.",
-
         "iterations": 1,
         "_iterations_comment": "Number of polishing iterations within Flye. Default 1. Increasing rarely helps if using Medaka after.",
-
         "meta": false,
         "_meta_comment": "Enable metagenome assembly mode. Should be false for pure isolate genomes.",
-
         "keep_haplotypes": false,
         "_keep_haplotypes_comment": "Keep alternative haplotypes in assembly. Usually false for haploid bacterial genomes.",
-
         "threads": 8
     },
-
     "autocycler": {
         "min_read_length": 1000,
         "_min_read_length_comment": "Minimum read length in bases to use for assembly. Reads shorter than this are excluded.",
-
         "min_read_quality": 10,
         "_min_read_quality_comment": "Minimum mean read quality score. Reads below this are excluded.",
-
         "threads": 8,
         "use_canu": false,
         "_use_canu_comment": "Enable Canu assembler in Autocycler workflow. Recommended for cluster use only (very slow on local machines)"
     },
-
     "quast": {
         "min_contig": 500,
         "_min_contig_comment": "Minimum contig length in bases to include in QC report. Shorter contigs are excluded from statistics.",
-
         "threads": 8
     },
-
     "medaka": {
         "model": "r1041_e82_400bps_sup_v5.2.0",
         "_model_comment": "Full Medaka model string. Must match your sequencing chemistry and basecalling model exactly. Examples: 'r941_min_sup_g507' (R9.4.1 MinION SUP), 'r1041_e82_400bps_sup_v4.2.0' (R10.4.1 SUP). Run 'medaka tools list_models' to see all available models.",
-
         "threads": 8
     },
-
     "pyrodigal": {
         "procedure": "single",
         "_procedure_comment": "Valid values: 'single' for isolated genomes, 'meta' for metagenomic assemblies.",
-
         "translation_table": 11,
         "_translation_table_comment": "NCBI genetic code table number. 11 = standard bacterial/archaeal code. 4 = Mycoplasma/Spiroplasma. See https://www.ncbi.nlm.nih.gov/Taxonomy/Utils/wprintgc.cgi for full list."
     },
-
     "bakta": {
         "database": "/project/def-cottenie/rjafri/databases/bakta/db",
         "_database_comment": "Absolute path to Bakta database directory. Must match installed Bakta version (1.12.0).",
-
         "database_type": "light",
         "_database_type_comment": "Valid values: 'full' (comprehensive, ~30GB), 'light' (faster, smaller, fewer annotations). Recommended: 'full' for novel organisms.",
-
         "min_contig_length": 1,
         "_min_contig_length_comment": "Minimum contig length in bases to annotate. Default 1 annotates everything.",
-
         "genus": "",
         "_genus_comment": "Optional. Providing genus improves annotation accuracy. Leave empty string if unknown.",
-
         "species": "",
         "_species_comment": "Optional. Providing species improves annotation accuracy. Leave empty string if unknown.",
-
         "strain": "",
         "_strain_comment": "Optional. Strain identifier for output files. Leave empty string if unknown.",
-
         "threads": 8
     },
-
     "metacerberus": {
-	"database": "/project/def-cottenie/rjafri/databases/metacerberus",
+        "database": "/project/def-cottenie/rjafri/databases/metacerberus",
         "_database_comment": "Absolute path to MetaCerberus database directory.",
-
         "hmm_evalue": 1e-15,
         "_hmm_evalue_comment": "E-value threshold for HMM database hits. Lower = more stringent. Default 1e-15. Valid range: 1e-5 to 1e-30.",
-
         "threads": 8
     },
-
     "microbeannotator": {
-	"database": "/project/def-cottenie/rjafri/databases/microbeannotator",
+        "database": "/project/def-cottenie/rjafri/databases/microbeannotator",
         "database_general": "/path/to/microbeannotator/db",
         "_database_comment": "Absolute path to MicrobeAnnotator database directory.",
-
         "method": "diamond",
         "_method_comment": "Search method. Valid values: 'blast' (slow, sensitive), 'diamond' (fast, recommended), 'sword' (alternative fast aligner).",
-
         "light": true,
         "_light_comment": "Use light database (KOfam + Swissprot only, no RefSeq). Set false on cluster with full database.",
         "threads": 8
     },
-
     "fastani": {
-	"reference_list": "runs/{sample}/08_taxonomy/references/reference_list.txt",
+        "reference_list": "runs/{sample}/08_taxonomy/references/reference_list.txt",
         "_reference_list_comment": "Path to a plain text file listing one reference genome FASTA path per line. These are the genomes your isolate will be compared against.",
-
         "min_fraction": 0.2,
         "_min_fraction_comment": "Minimum fraction of genome that must be shared to report ANI value. Default 0.2. Range: 0.0 to 1.0. Increase to 0.5 for stricter comparisons.",
-
         "threads": 8
     },
-
     "gtdbtk": {
-	"database": "/project/def-cottenie/rjafri/databases/gtdbtk",
+        "database": "/project/def-cottenie/rjafri/databases/gtdbtk",
         "_database_comment": "Absolute path to GTDB-Tk reference data directory. Must match installed GTDB-Tk version (2.7.2). Database is approximately 60GB.",
-
         "min_af": 0.5,
         "_min_af_comment": "Minimum alignment fraction required for classification. Default 0.5. Genomes below this threshold are flagged as low quality.",
-
         "threads": 8
     },
-
     "muscle": {
         "iterations": 100,
         "_iterations_comment": "Number of refinement iterations. Default 100. Decrease to speed up alignment on large datasets.",
-
         "threads": 8
     },
-
     "fasttree2": {
         "model": "GTR",
         "_model_comment": "Substitution model. Valid values: 'GTR' (general time reversible, recommended for nucleotide alignments), 'JTT' (Jones-Taylor-Thornton, for protein alignments).",
-
         "gamma": true,
         "_gamma_comment": "Use gamma model of rate variation across sites. true recommended for better accuracy. false for faster runs on large datasets."
     },
-
     "orthofinder": {
         "search_program": "diamond",
         "_search_program_comment": "Sequence search program. Valid values: 'diamond' (fast, recommended), 'blast' (slow, most sensitive), 'mmseqs2' (fastest, slightly less sensitive).",
-
         "method": "dendroblast",
         "_method_comment": "Tree inference method. Valid values: 'dendroblast' (faster, default), 'msa' (multiple sequence alignment, slower but more accurate).",
-
         "inflation": 1.5,
         "_inflation_comment": "MCL inflation parameter. Controls ortholog group size. Higher = more, smaller groups. Lower = fewer, larger groups. Default 1.5. Valid range: 1.1 to 5.0.",
-
         "threads": 8
     },
-
     "checkm2": {
         "database": "/project/def-cottenie/rjafri/databases/checkm2/CheckM2_database/uniref100.KO.1.dmnd",
         "_database_comment": "Absolute path to CheckM2 database directory. Must match installed CheckM2 version (1.1.0).",
-
         "completeness_threshold": 90.0,
         "_completeness_threshold_comment": "Minimum genome completeness percentage to pass QC. Default 90.0. Assemblies below this are flagged for review.",
-
         "contamination_threshold": 5.0,
         "_contamination_threshold_comment": "Maximum genome contamination percentage to pass QC. Default 5.0. Assemblies above this are flagged for review.",
-
         "threads": 8
     },
-
     "busco": {
         "lineage": "bacteria_odb10",
         "_lineage_comment": "BUSCO lineage dataset. Examples: 'bacteria_odb10', 'firmicutes_odb10'. Run 'busco --list-datasets' to see all options.",
@@ -226,7 +167,6 @@
         "_mode_comment": "Valid values: 'genome', 'proteins', 'transcriptome'.",
         "threads": 8
     },
-
     "taxonomy": {
         "vsearch_db": "/project/def-cottenie/rjafri/databases/silva/SILVA_138.1_SSURef_NR99_tax_silva.fasta.gz",
         "_vsearch_db_comment": "Path to SILVA SSU NR99 database for 16S taxonomy assignment.",
@@ -236,5 +176,17 @@
         "_reference_list_comment": "Path to reference genome list. Only used when reference_mode is manual.",
         "ncbi_taxon_limit": 10,
         "_ncbi_taxon_limit_comment": "Maximum number of reference genomes to download from NCBI."
-        }
+    },
+    "eggnog": {
+        "database": "/project/def-cottenie/rjafri/databases/eggnog",
+        "threads": 8
+    },
+    "card": {
+        "database": "/project/def-cottenie/rjafri/databases/card",
+        "threads": 8
+    },
+    "antismash": {
+        "database": "/project/def-cottenie/rjafri/databases/antismash",
+        "threads": 8
     }
+}
