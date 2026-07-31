@@ -110,7 +110,6 @@ rule taxonomy_done:
     input:
         fastani = "prism_outputs/08_taxonomy/fastani/ani_results.tsv" if config["global"]["taxonomy_tool"] in ["fastani", "both"] else [],
         gtdbtk = "prism_outputs/08_taxonomy/gtdbtk/gtdbtk.done" if config["global"]["taxonomy_tool"] in ["gtdbtk", "both"] else [],
-        tree = "prism_outputs/08_taxonomy/phylogeny/tree.nwk"
     output:
         done = "prism_outputs/08_taxonomy/taxonomy.done"
     shell:
