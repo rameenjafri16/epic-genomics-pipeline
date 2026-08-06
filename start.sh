@@ -134,12 +134,15 @@ print_receipt() {
     echo -e "    ${WHITE}[3]${NC}  Polishing         ${GREEN}Medaka      ${NC}  error correction using raw reads"; sleep 0.05
     echo -e "    ${WHITE}[4]${NC}  Gene prediction   ${GREEN}Pyrodigal   ${NC}  fast, accurate ORF prediction"; sleep 0.05
     echo -e "    ${WHITE}[5]${NC}  Annotation        ${GREEN}$(printf '%-12s' $ANNOTATOR)${NC}  $ANNOTATOR_DESC"; sleep 0.05
+    echo -e "                           ${GREEN}MetaCerberus${NC}  HMM-based KEGG functional annotation"; sleep 0.05
+    echo -e "                           ${GREEN}MicrobeAnnotator${NC}  metabolic pathway reconstruction"; sleep 0.05
+    if [ "$EGGNOG" = "true" ]; then echo -e "                           ${GREEN}eggNOG      ${NC}  COG categories, GO terms, KEGG KO"; sleep 0.05; fi
+    if [ "$RGI" = "true" ]; then echo -e "                           ${GREEN}RGI/CARD    ${NC}  antimicrobial resistance genes"; sleep 0.05; fi
+    if [ "$ANTISMASH" = "true" ]; then echo -e "                           ${GREEN}antiSMASH   ${NC}  biosynthetic gene clusters"; sleep 0.05; fi
     echo -e "    ${WHITE}[6]${NC}  Quality assess    ${GREEN}CheckM2     ${NC}  completeness and contamination scoring"; sleep 0.05
     echo -e "    ${WHITE}[7]${NC}  Novel genes       ${GREEN}OrthoFinder ${NC}  orthogroup inference and novel gene detection"; sleep 0.05
     echo -e "    ${WHITE}[8]${NC}  Taxonomy          ${GREEN}$(printf '%-12s' $TAXONOMY)${NC}  $TAXONOMY_DESC"; sleep 0.05
     echo -e "                           ${GREEN}vsearch     ${NC}  16S rRNA taxonomy assignment"; sleep 0.05
-    echo -e "                           ${GREEN}MUSCLE      ${NC}  multiple sequence alignment"; sleep 0.05
-    echo -e "                           ${GREEN}FastTree2   ${NC}  maximum likelihood phylogenetic tree"; sleep 0.05
     echo -e "    ${WHITE}[9]${NC}  Final report      ${GREEN}MultiQC     ${NC}  everything in one HTML file"
     echo ""
     echo -e "  ${BOLD}Settings:${NC}"
@@ -148,6 +151,21 @@ print_receipt() {
         echo -e "    BUSCO:        ${GREEN}enabled${NC}"
     else
         echo -e "    BUSCO:        ${DIM}disabled  (enable with --busco on Linux/cluster)${NC}"
+    fi
+    if [ "$EGGNOG" = "true" ]; then
+        echo -e "    eggNOG:       ${GREEN}enabled${NC}"
+    else
+        echo -e "    eggNOG:       ${DIM}disabled  (enable with --eggnog)${NC}"
+    fi
+    if [ "$RGI" = "true" ]; then
+        echo -e "    RGI/CARD:     ${GREEN}enabled${NC}"
+    else
+        echo -e "    RGI/CARD:     ${DIM}disabled  (enable with --rgi)${NC}"
+    fi
+    if [ "$ANTISMASH" = "true" ]; then
+        echo -e "    antiSMASH:    ${GREEN}enabled${NC}"
+    else
+        echo -e "    antiSMASH:    ${DIM}disabled  (enable with --antismash)${NC}"
     fi
     if [ "$CANU" = "true" ]; then
         echo -e "    Canu:         ${GREEN}enabled${NC}"
@@ -160,16 +178,16 @@ print_receipt() {
     echo ""
     echo -e "  ${BOLD}Outputs will land here:${NC}"
     for s in $SAMPLE_LIST; do
-        echo -e "    Assembly        →  runs/$s/01_assembly/$ASSEMBLER/"
-        echo -e "    Polished genome →  runs/$s/03_polishing/medaka/"
-        echo -e "    Annotation      →  runs/$s/05_annotation/$ANNOTATOR/"
-        echo -e "    QC report       →  runs/$s/06_qc/checkm2/"
-        echo -e "    Taxonomy        →  runs/$s/08_taxonomy/"
+        echo -e "    Assembly        →  prism_outputs/01_assembly/$ASSEMBLER/"
+        echo -e "    Polished genome →  prism_outputs/03_polishing/medaka/"
+        echo -e "    Annotation      →  prism_outputs/05_annotation/$ANNOTATOR/"
+        echo -e "    QC report       →  prism_outputs/06_qc/checkm2/"
+        echo -e "    Taxonomy        →  prism_outputs/08_taxonomy/"
         if [ "$READ_TAXONOMY" = "true" ]; then
-            echo -e "    Read taxonomy   →  runs/$s/00_read_taxonomy/"
+            echo -e "    Read taxonomy   →  prism_outputs/00_read_taxonomy/"
         fi
     done
-    echo -e "    Final report    →  runs/multiqc/multiqc_report.html"
+    echo -e "    Final report    →  prism_outputs/multiqc/multiqc_report.html"
     echo ""
     slow_print "  Starting pipeline... this may take a while. Go get a coffee. ☕" 0.02
     echo -e "  ${DIM}──────────────────────────────────────────────────────────────${NC}"
@@ -182,7 +200,7 @@ print_completion() {
     echo -e "  ${GREEN}${BOLD}All done! 🎉  PRISM finished successfully.${NC}"
     echo ""
     echo -e "  Your results are in:  ${BOLD}runs/${NC}"
-    echo -e "  Final report:         ${BOLD}runs/multiqc/multiqc_report.html${NC}"
+    echo -e "  Final report:         ${BOLD}prism_outputs/multiqc/multiqc_report.html${NC}"
     echo ""
     echo -e "  Open the report in your browser to see everything in one place."
     echo -e "  ${DIM}──────────────────────────────────────────────────────────────${NC}"
