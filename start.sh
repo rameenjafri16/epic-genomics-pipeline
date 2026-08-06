@@ -209,94 +209,83 @@ print_completion() {
 
 print_help() {
     print_logo
-    echo -e "  ${BOLD}Usage:${NC} ./start.sh [options]"
-    echo ""
-    echo -e "  PRISM takes your raw Nanopore reads and produces a complete, annotated, taxonomically classified genome. "
-    echo -e "  Place reads at ${BOLD}runs/{sample_name}/input/reads.fastq.gz before running. Enjoy!"
-    echo ""
-    #sleep 0.15
-    echo -e "  ${WHITE}--read-taxonomy${NC}   Enable read-level taxonomy before assembly."
-    echo -e "                  Runs Kraken2 and Bracken on raw reads to classify"
-    echo -e "                  organisms, estimate abundances, and flag novel reads."
-    echo -e "                  ${GREEN}Pro:${NC} catches contamination before assembly, estimates novelty."
-    echo -e "                  ${RED}Con:${NC} requires a large Kraken2 database (~8GB minimum)."
-    echo -e "  ${BOLD}Options:${NC}"
-    echo ""
-    echo -e "  ${WHITE}--assembler${NC}   flye (default) or autocycler"
-    echo ""
-    echo -e "    ${GREEN}flye${NC}          Fast, memory-efficient, and battle-tested for bacterial isolates. Best choice for most users. Produces a single assembly from all your reads."
-    echo -e "                  ${GREEN}Pro:${NC} fast, simple, works great on most genomes."
-    echo -e "                  ${RED}Con:${NC} single assembler so no consensus validation."
-    echo ""
-    echo -e "    ${GREEN}autocycler${NC}    Runs Flye, Raven, and Miniasm independently on subsampled read sets, then reconciles them into a single high-confidence consensus assembly."
-    echo -e "                  ${GREEN}Pro:${NC} higher accuracy, catches assembler-specific errors."
-    echo -e "                  ${RED}Con:${NC} significantly slower — best suited for cluster use."
-    echo ""
-    #sleep 0.15
-    echo -e "  ${WHITE}--annotator${NC}   bakta (default), metacerberus, or microbeannotator"
-    echo ""
-    echo -e "    ${GREEN}bakta${NC}         Fast, standardised bacterial annotation. Produces GenBank, GFF3, TSV, and a circular genome plot."
-    echo -e "                  ${GREEN}Pro:${NC} fast, widely used, excellent for known organisms."
-    echo -e "                  ${RED}Con:${NC} misses novel functions with no database match."
-    echo ""
-    echo -e "    ${GREEN}metacerberus${NC}  HMM-based annotation focused on metabolic function. Better at detecting function in novel/understudied organisms."
-    echo -e "                  ${GREEN}Pro:${NC} deeper functional insight for novel organisms."
-    echo -e "                  ${RED}Con:${NC} slower, less standardised output format."
-    echo ""
-    echo -e "    ${GREEN}microbeannotator${NC}  Integrates KEGG, MetaCyc, and Pfam into a comprehensive metabolic reconstruction."
-    echo -e "                  ${GREEN}Pro:${NC} most complete metabolic pathway coverage."
-    echo -e "                  ${RED}Con:${NC} slowest option, requires large databases."
-    echo ""
-    #sleep 0.15
-    echo -e "  ${WHITE}--taxonomy${NC}    fastani (default), gtdbtk, or both"
-    echo ""
-    echo -e "    ${GREEN}fastani${NC}       Average Nucleotide Identity against reference genomes auto-downloaded based on 16S vsearch hit."
-    echo -e "                  ${GREEN}Pro:${NC} fast, intuitive species-level identification."
-    echo -e "                  ${RED}Con:${NC} limited to species with reference genomes in NCBI."
-    echo ""
-    echo -e "    ${GREEN}gtdbtk${NC}        Genome Taxonomy Database toolkit. Standardised taxonomy using GTDB rather than NCBI classification."
-    echo -e "                  ${GREEN}Pro:${NC} consistent taxonomy, better for novel lineages."
-    echo -e "                  ${RED}Con:${NC} slow, requires a 60GB database."
-    echo ""
-    echo -e "    ${GREEN}both${NC}          Runs FastANI and GTDB-Tk for cross-validated taxonomy."
-    echo -e "                  ${GREEN}Pro:${NC} most complete — gives both NCBI and GTDB calls."
-    echo -e "                  ${RED}Con:${NC} slowest taxonomy option."
-    echo ""
-    #sleep 0.15
-    #sleep 0.15
-    #sleep 0.15
-    echo -e "  ${WHITE}--cores${NC}       Number of CPU cores (default: 4)"
-    echo ""
-    echo -e "  ${WHITE}--entry${NC}       Start from a specific step (default: assembly)"
-    echo -e "                  Options: assembly, polishing, annotation, taxonomy. Useful for rerunning from a specific point after failure."
-    echo ""
-    echo -e "  ${WHITE}--busco${NC}       Enable BUSCO genome completeness assessment."
-    echo -e "                  ${RED}Disabled by default${NC} — not compatible with ARM Mac."
-    echo ""
-    echo -e "  ${WHITE}--canu${NC}        Enable Canu as a fourth assembler in Autocycler."
-    echo -e "                  ${RED}Disabled by default${NC} beware its very slow on local machines."
-    echo ""
-    echo -e "  ${WHITE}--dry-run${NC}     Show all jobs that would run without executing them."
-    echo -e "                !!! Always run this first to sanity check your settings !!!"
-    echo ""
-    #sleep 0.15
-    #sleep 0.15
-        echo ""
-    echo -e "  ${WHITE}--help${NC}        Show this message."
-    echo ""
-    echo -e "  ${BOLD}Examples:${NC}"
-    echo -e "    ./start.sh"
-    echo -e "    ./start.sh --assembler autocycler --cores 16"
-    echo -e "    ./start.sh --annotator metacerberus --taxonomy both"
-    echo -e "    ./start.sh --busco --canu --cores 32"
-    echo -e "    ./start.sh --dry-run"
-    echo ""
-    echo -e "  ${BOLD}First time? Here's how to get set up:${NC}"
-    echo -e "    1. Edit ${BOLD}$PRISM_HOME/pipeline/config/run_config.json${NC} and set all of your database paths"
-    echo -e "    2. Place reads at ${BOLD}runs/{sample_name}/input/reads.fastq.gz${NC}"
-    echo -e "    3. Run ${BOLD}./start.sh --dry-run${NC} to confirm everything is running cleanly"
-    echo -e "    4. Run ${BOLD}./start.sh${NC}"
-    echo -e "    5. Walk away and let PRISM do its magic!"
+    sleep 0.1
+    echo -e "  ${BOLD}Usage:${NC} prism [options]"; sleep 0.03
+    echo ""; sleep 0.03
+    echo -e "  PRISM takes your raw Nanopore reads and produces a complete, annotated,"; sleep 0.03
+    echo -e "  taxonomically classified genome — in a single command."; sleep 0.03
+    echo -e "  Place reads at ${BOLD}prism_outputs/input/seqs.fastq.gz${NC} before running."; sleep 0.03
+    echo ""; sleep 0.03
+    echo -e "  ${BOLD}Options:${NC}"; sleep 0.03
+    echo ""; sleep 0.03
+    echo -e "  ${WHITE}--assembler${NC}     flye (default) or autocycler"; sleep 0.03
+    echo ""; sleep 0.03
+    echo -e "    ${GREEN}flye${NC}          Fast, memory-efficient, battle-tested for bacterial isolates."; sleep 0.03
+    echo -e "                  ${GREEN}Pro:${NC} fast, simple, works great on most genomes."; sleep 0.03
+    echo -e "                  ${RED}Con:${NC} single assembler — no consensus validation."; sleep 0.03
+    echo ""; sleep 0.03
+    echo -e "    ${GREEN}autocycler${NC}    Runs Flye, Raven, and Miniasm independently then reconciles into"; sleep 0.03
+    echo -e "                  a single high-confidence consensus assembly."; sleep 0.03
+    echo -e "                  ${GREEN}Pro:${NC} higher accuracy, catches assembler-specific errors."; sleep 0.03
+    echo -e "                  ${RED}Con:${NC} significantly slower — best suited for cluster use."; sleep 0.03
+    echo ""; sleep 0.03
+    echo -e "  ${WHITE}--annotator${NC}     bakta (default), metacerberus, or microbeannotator"; sleep 0.03
+    echo ""; sleep 0.03
+    echo -e "    ${GREEN}bakta${NC}         Standardised bacterial annotation. Full database v6.0."; sleep 0.03
+    echo -e "                  ${GREEN}Pro:${NC} fast, widely used, excellent for known organisms."; sleep 0.03
+    echo -e "                  ${RED}Con:${NC} misses novel functions with no database match."; sleep 0.03
+    echo ""; sleep 0.03
+    echo -e "    ${GREEN}metacerberus${NC}  HMM-based KEGG annotation. Better for novel/understudied organisms."; sleep 0.03
+    echo -e "                  ${GREEN}Pro:${NC} deeper functional insight, catches distant homologs."; sleep 0.03
+    echo -e "                  ${RED}Con:${NC} slower, less standardised output format."; sleep 0.03
+    echo ""; sleep 0.03
+    echo -e "    ${GREEN}microbeannotator${NC}  KEGG metabolic pathway reconstruction from protein sequences."; sleep 0.03
+    echo -e "                  ${GREEN}Pro:${NC} most complete metabolic pathway coverage."; sleep 0.03
+    echo -e "                  ${RED}Con:${NC} slowest option, requires large databases."; sleep 0.03
+    echo ""; sleep 0.03
+    echo -e "  ${WHITE}--taxonomy${NC}      fastani (default)"; sleep 0.03
+    echo ""; sleep 0.03
+    echo -e "    ${GREEN}fastani${NC}       Average Nucleotide Identity vs NCBI reference genomes."; sleep 0.03
+    echo -e "                  ${GREEN}Pro:${NC} fast, intuitive species-level identification."; sleep 0.03
+    echo -e "                  ${RED}Con:${NC} limited to species with reference genomes in NCBI."; sleep 0.03
+    echo ""; sleep 0.03
+    echo -e "  ${WHITE}--eggnog${NC}        Enable eggNOG-mapper functional annotation."; sleep 0.03
+    echo -e "                  Assigns COG categories, GO terms, KEGG KO, and EC numbers."; sleep 0.03
+    echo ""; sleep 0.03
+    echo -e "  ${WHITE}--rgi${NC}           Enable RGI/CARD antimicrobial resistance gene detection."; sleep 0.03
+    echo -e "                  Reports strict, loose, and nudged AMR hits against CARD database."; sleep 0.03
+    echo ""; sleep 0.03
+    echo -e "  ${WHITE}--antismash${NC}     Enable antiSMASH biosynthetic gene cluster detection."; sleep 0.03
+    echo ""; sleep 0.03
+    echo -e "  ${WHITE}--read-taxonomy${NC} Enable read-level taxonomy before assembly."; sleep 0.03
+    echo -e "                  Runs Kraken2 and Bracken on raw reads."; sleep 0.03
+    echo -e "                  ${GREEN}Pro:${NC} catches contamination before assembly."; sleep 0.03
+    echo -e "                  ${RED}Con:${NC} requires a large Kraken2 database (~8GB)."; sleep 0.03
+    echo ""; sleep 0.03
+    echo -e "  ${WHITE}--busco${NC}         Enable BUSCO genome completeness assessment."; sleep 0.03
+    echo -e "                  ${RED}Disabled by default${NC} — not compatible with ARM Mac."; sleep 0.03
+    echo ""; sleep 0.03
+    echo -e "  ${WHITE}--cores${NC}         Number of CPU cores (default: 4)"; sleep 0.03
+    echo ""; sleep 0.03
+    echo -e "  ${WHITE}--dry-run${NC}       Show all jobs that would run without executing them."; sleep 0.03
+    echo -e "                  ${YELLOW}Always run this first to sanity check your settings!${NC}"; sleep 0.03
+    echo ""; sleep 0.03
+    echo -e "  ${WHITE}--help${NC}          Show this message."; sleep 0.03
+    echo ""; sleep 0.03
+    echo -e "  ${BOLD}Examples:${NC}"; sleep 0.03
+    echo -e "    prism"; sleep 0.03
+    echo -e "    prism --assembler autocycler --cores 16"; sleep 0.03
+    echo -e "    prism --annotator metacerberus --taxonomy fastani"; sleep 0.03
+    echo -e "    prism --eggnog --rgi --antismash --cores 16"; sleep 0.03
+    echo -e "    prism --busco --cores 32"; sleep 0.03
+    echo -e "    prism --dry-run"; sleep 0.03
+    echo ""; sleep 0.03
+    echo -e "  ${BOLD}First time? Here's how to get set up:${NC}"; sleep 0.03
+    echo -e "    1. Edit ${BOLD}\$PRISM_HOME/pipeline/config/run_config.json${NC} — set all database paths"; sleep 0.03
+    echo -e "    2. Place reads at ${BOLD}input/seqs.fastq.gz${NC} inside your isolate directory"; sleep 0.03
+    echo -e "    3. Run ${BOLD}prism --dry-run${NC} to confirm everything looks clean"; sleep 0.03
+    echo -e "    4. Run ${BOLD}prism --cores 16${NC}"; sleep 0.03
+    echo -e "    5. Walk away and let PRISM do its magic! 🔬"; sleep 0.03
     echo ""
 }
 
