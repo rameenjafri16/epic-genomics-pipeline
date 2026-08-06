@@ -243,19 +243,16 @@ print_help() {
     echo -e "                  ${GREEN}Pro:${NC} most complete metabolic pathway coverage."; sleep 0.03
     echo -e "                  ${RED}Con:${NC} slowest option, requires large databases."; sleep 0.03
     echo ""; sleep 0.03
+    echo -e "    ${DIM}Optional characterisation add-ons:${NC}"; sleep 0.03
+    echo -e "    ${GREEN}--eggnog${NC}      COG categories, GO terms, KEGG KO via eggNOG-mapper."; sleep 0.03
+    echo -e "    ${GREEN}--rgi${NC}         AMR gene detection via RGI/CARD database."; sleep 0.03
+    echo -e "    ${GREEN}--antismash${NC}   Biosynthetic gene cluster detection via antiSMASH."; sleep 0.03
+    echo ""; sleep 0.03
     echo -e "  ${WHITE}--taxonomy${NC}      fastani (default)"; sleep 0.03
     echo ""; sleep 0.03
     echo -e "    ${GREEN}fastani${NC}       Average Nucleotide Identity vs NCBI reference genomes."; sleep 0.03
     echo -e "                  ${GREEN}Pro:${NC} fast, intuitive species-level identification."; sleep 0.03
     echo -e "                  ${RED}Con:${NC} limited to species with reference genomes in NCBI."; sleep 0.03
-    echo ""; sleep 0.03
-    echo -e "  ${WHITE}--eggnog${NC}        Enable eggNOG-mapper functional annotation."; sleep 0.03
-    echo -e "                  Assigns COG categories, GO terms, KEGG KO, and EC numbers."; sleep 0.03
-    echo ""; sleep 0.03
-    echo -e "  ${WHITE}--rgi${NC}           Enable RGI/CARD antimicrobial resistance gene detection."; sleep 0.03
-    echo -e "                  Reports strict, loose, and nudged AMR hits against CARD database."; sleep 0.03
-    echo ""; sleep 0.03
-    echo -e "  ${WHITE}--antismash${NC}     Enable antiSMASH biosynthetic gene cluster detection."; sleep 0.03
     echo ""; sleep 0.03
     echo -e "  ${WHITE}--read-taxonomy${NC} Enable read-level taxonomy before assembly."; sleep 0.03
     echo -e "                  Runs Kraken2 and Bracken on raw reads."; sleep 0.03
