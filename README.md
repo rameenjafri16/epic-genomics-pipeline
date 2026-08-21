@@ -3,27 +3,28 @@
 End-to-end comparative genomics pipeline for bacterial isolate genomes using Oxford Nanopore long-read sequencing. 
 
 ## Project Structure
-'''
+
+```
 epic-genomics-pipeline/
 ├── pipeline/
-│ ├── rules/ # Snakemake rule files, one per pipeline stage
-│ │ ├── preprocessing.smk
-│ │ ├── assembly.smk
-│ │ ├── polishing.smk
-│ │ ├── gene_prediction.smk
-│ │ ├── annotation.smk
-│ │ ├── characterisation.smk # eggNOG, RGI, antiSMASH
-│ │ ├── quast.smk
-│ │ ├── qc.smk # CheckM2, BUSCO
-│ │ ├── taxonomy.smk # vsearch, FastANI
-│ │ ├── taxonomy_wip.smk # GTDB-Tk, MUSCLE, FastTree2 (in development)
-│ │ ├── read_taxonomy.smk # Kraken2, Bracken (optional)
-│ │ ├── novel_genes.smk # OrthoFinder
-│ │ └── report.smk # MultiQC + HTML report
-│ └── config/
-│ └── run_config.json # all tool parameters, database paths
+│   ├── rules/              # Snakemake rule files, one per pipeline stage
+│   │   ├── preprocessing.smk
+│   │   ├── assembly.smk
+│   │   ├── polishing.smk
+│   │   ├── gene_prediction.smk
+│   │   ├── annotation.smk
+│   │   ├── characterisation.smk    # eggNOG, RGI, antiSMASH
+│   │   ├── quast.smk
+│   │   ├── qc.smk                  # CheckM2, BUSCO
+│   │   ├── taxonomy.smk            # vsearch, FastANI
+│   │   ├── taxonomy_wip.smk        # GTDB-Tk, MUSCLE, FastTree2 (in development)
+│   │   ├── read_taxonomy.smk       # Kraken2, Bracken (optional)
+│   │   ├── novel_genes.smk         # OrthoFinder
+│   │   └── report.smk              # MultiQC + HTML report
+│   └── config/
+│       └── run_config.json         # all tool parameters, database paths
 └── environment.yml
-'''
+```
 
 ## Installation
 
