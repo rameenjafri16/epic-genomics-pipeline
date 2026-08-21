@@ -3,6 +3,7 @@
 End-to-end comparative genomics pipeline for bacterial isolate genomes using Oxford Nanopore long-read sequencing. 
 
 ## Project Structure
+'''
 epic-genomics-pipeline/
 ├── pipeline/
 │ ├── rules/ # Snakemake rule files, one per pipeline stage
@@ -22,6 +23,7 @@ epic-genomics-pipeline/
 │ └── config/
 │ └── run_config.json # all tool parameters, database paths
 └── environment.yml
+'''
 
 ## Installation
 
