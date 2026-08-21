@@ -1,6 +1,6 @@
 # Genomics Pipeline
 
-End-to-end comparative genomics pipeline for bacterial isolate genomes using Oxford Nanopore long-read sequencing. 
+PRISM is an automated pipeline for bacterial isolate genome assembly, polishing, annotation, and taxonomic classification from Oxford Nanopore long reads. It runs quality control, assembly, annotation, AMR screening, and genome quality assessment in a single command, using containerised, version pinned tools for reproducibility. It layers multiple annotation methods rather than relying on one, giving more complete functional annotation on taxonomically novel isolates than standard single tool pipelines. It is built to run on any bacterial isolate collection.
 
 ## Project Structure
 
