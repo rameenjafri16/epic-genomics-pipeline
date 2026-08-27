@@ -31,6 +31,7 @@ BUSCO=false
 EGGNOG=false
 RGI=false
 ANTISMASH=false
+INTERPROSCAN=false
 CANU=false
 READ_TAXONOMY=false
 
@@ -300,6 +301,7 @@ while [[ $# -gt 0 ]]; do
         --eggnog)       EGGNOG=true; shift;;
         --rgi)          RGI=true; shift;;
         --antismash)    ANTISMASH=true; shift;;
+        --interproscan) INTERPROSCAN=true; shift;;
         --canu)         CANU=true; shift;;
         --read-taxonomy)READ_TAXONOMY=true; shift;;
         --help)         print_help; exit 0;;
@@ -326,6 +328,7 @@ config['global']['run_busco'] = True if '$BUSCO' == 'true' else False
 config['global']['run_eggnog'] = True if '$EGGNOG' == 'true' else False
 config['global']['run_rgi'] = True if '$RGI' == 'true' else False
 config['global']['run_antismash'] = True if '$ANTISMASH' == 'true' else False
+config['global']['run_interproscan'] = True if '$INTERPROSCAN' == 'true' else False
 config['autocycler']['use_canu'] = True if '$CANU' == 'true' else False
 with open('$PRISM_HOME/pipeline/config/run_config_runtime.json', 'w') as f:
     json.dump(config, f, indent=4)

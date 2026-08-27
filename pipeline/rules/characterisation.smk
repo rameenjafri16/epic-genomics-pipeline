@@ -88,3 +88,32 @@ rule antismash:
             {input.fasta} || true
         touch {output.done}
         """
+
+rule interproscan:
+    input:
+        proteins = "prism_outputs/05_annotation/bakta/polished.faa"
+    output:
+        tsv  = "prism_outputs/05_annotation/interproscan/polished.faa.tsv",
+        done = "prism_outputs/05_annotation/interproscan/interproscan.done"
+    params:
+        outdir = "prism_outputs/05_annotation/interproscan",
+        sif    = "/scratch/rjafri/singularity_cache/interproscan-5.59_91.0.sif"
+    threads: config["interproscan"]["threads"]
+    shell:
+        """
+        mkdir -p {params.outdir}
+        apptainer exec \
+            --bind /project --bind /scratch \
+            {params.sif} \
+            interproscan.sh \
+            -i {input.proteins} \
+            -d {params.outdir} \
+            -f TSV \
+            -goterms \
+            -pa \
+            -cpu {threads} \
+            -dp \
+            -t p \
+            -appl Pfam,Gene3D,TIGRFAM,Coils,ProSitePatterns,ProSiteProfiles,SMART,HAMAP
+        touch {output.done}
+        """

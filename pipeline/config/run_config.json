@@ -188,5 +188,10 @@
     "antismash": {
         "database": "/project/def-cottenie/rjafri/databases/antismash",
         "threads": 8
+    },
+    "interproscan": {
+        "database": "/project/def-cottenie/rjafri/databases/interproscan",
+        "threads": 8,
+        "_comment": "InterProScan database directory. Download with: interproscan.sh -i test.fasta -u <path>"
     }
 }
