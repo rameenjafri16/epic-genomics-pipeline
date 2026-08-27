@@ -248,6 +248,7 @@ print_help() {
     echo -e "    ${GREEN}--eggnog${NC}      COG categories, GO terms, KEGG KO via eggNOG-mapper."; sleep 0.03
     echo -e "    ${GREEN}--rgi${NC}         AMR gene detection via RGI/CARD database."; sleep 0.03
     echo -e "    ${GREEN}--antismash${NC}   Biosynthetic gene cluster detection via antiSMASH."; sleep 0.03
+    echo -e "    ${GREEN}--interproscan${NC} Protein domain annotation via InterProScan (Pfam, Gene3D, TIGRFAM, HAMAP, SMART)."; sleep 0.03
     echo ""; sleep 0.03
     echo -e "  ${WHITE}--taxonomy${NC}      fastani (default)"; sleep 0.03
     echo ""; sleep 0.03
