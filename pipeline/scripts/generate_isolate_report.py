@@ -168,6 +168,104 @@ def parse_microbeannotator(path):
                 pass
     return rows
 
+
+def parse_rgi(path):
+    """Parse RGI/CARD results — return strict and loose hit counts + strict hit details."""
+    if not path or not os.path.exists(path):
+        return {"strict": [], "loose_count": 0}
+    strict = []
+    loose_count = 0
+    try:
+        with open(path) as f:
+            next(f)  # skip header
+            for line in f:
+                parts = line.strip().split("\t")
+                if len(parts) < 16:
+                    continue
+                cutoff = parts[5]
+                if cutoff == "Strict":
+                    strict.append({
+                        "gene": parts[8],
+                        "drug_class": parts[14],
+                        "mechanism": parts[15],
+                        "identity": parts[9],
+                    })
+                elif cutoff in ("Loose", "Nudged"):
+                    loose_count += 1
+    except Exception:
+        pass
+    return {"strict": strict, "loose_count": loose_count}
+
+
+def parse_eggnog(path):
+    """Parse eggNOG-mapper annotations — return COG category counts and GO term count."""
+    if not path or not os.path.exists(path):
+        return {"cog_counts": {}, "go_count": 0, "kegg_count": 0, "annotated": 0}
+    cog_counts = {}
+    go_count = 0
+    kegg_count = 0
+    annotated = 0
+    try:
+        with open(path) as f:
+            for line in f:
+                if line.startswith("#"):
+                    continue
+                parts = line.strip().split("\t")
+                if len(parts) < 12:
+                    continue
+                annotated += 1
+                # COG category — column 6 (0-indexed)
+                cog = parts[6] if len(parts) > 6 else "-"
+                if cog and cog != "-":
+                    for c in cog:
+                        cog_counts[c] = cog_counts.get(c, 0) + 1
+                # GO terms — column 9
+                go = parts[9] if len(parts) > 9 else ""
+                if go and go != "-":
+                    go_count += len(go.split(","))
+                # KEGG KO — column 11
+                ko = parts[11] if len(parts) > 11 else ""
+                if ko and ko != "-":
+                    kegg_count += 1
+    except Exception:
+        pass
+    return {
+        "cog_counts": cog_counts,
+        "go_count": go_count,
+        "kegg_count": kegg_count,
+        "annotated": annotated,
+    }
+
+
+def parse_interproscan(path):
+    """Parse InterProScan TSV — return hit counts by database and GO term count."""
+    if not path or not os.path.exists(path):
+        return {"db_counts": {}, "go_count": 0, "unique_proteins": 0}
+    db_counts = {}
+    go_terms = set()
+    proteins = set()
+    try:
+        with open(path) as f:
+            for line in f:
+                parts = line.strip().split("\t")
+                if len(parts) < 4:
+                    continue
+                proteins.add(parts[0])
+                db = parts[3]
+                db_counts[db] = db_counts.get(db, 0) + 1
+                # GO terms in column 13
+                if len(parts) > 13 and parts[13]:
+                    for go in parts[13].split("|"):
+                        if go.startswith("GO:"):
+                            go_terms.add(go)
+    except Exception:
+        pass
+    return {
+        "db_counts": db_counts,
+        "go_count": len(go_terms),
+        "unique_proteins": len(proteins),
+    }
+
 def inline_svg(path):
     content = read_file(path)
     if not content:
@@ -314,6 +412,9 @@ def generate_html(sample, data):
     ma_modules   = data["ma_modules"]
     ma_heatmap_b64 = data["ma_heatmap_b64"]
     ma_barplot_b64 = data["ma_barplot_b64"]
+    rgi          = data["rgi"]
+    eggnog       = data["eggnog"]
+    ips          = data["interproscan"]
 
     total_len, n50, mean_cov, largest, n_contigs = assembly_stats(contigs)
     completeness  = checkm2.get("Completeness", "—")
@@ -549,6 +650,93 @@ def generate_html(sample, data):
   }},{{responsive:true,displayModeBar:false}});
 }})();
 </script>"""
+
+    # ── RGI/CARD ──
+    rgi_section = ""
+    strict_hits = rgi.get("strict", [])
+    loose_count = rgi.get("loose_count", 0)
+    if strict_hits or loose_count:
+        strict_rows = ""
+        for hit in strict_hits:
+            strict_rows += f"""
+<tr>
+  <td><code>{hit['gene']}</code></td>
+  <td>{hit['drug_class']}</td>
+  <td>{hit['mechanism']}</td>
+  <td>{hit['identity']}%</td>
+</tr>"""
+        rgi_section = f"""
+<div id="rgi" class="tool-block">
+  <div class="tool-header">
+    <span class="tool-pill">AMR</span>
+    <div>
+      <div class="tool-name">RGI/CARD — Antimicrobial Resistance Gene Detection</div>
+      <div class="tool-desc">Resistance Gene Identifier (RGI) searched the genome against the Comprehensive Antibiotic Resistance Database (CARD). 
+      Found <strong>{len(strict_hits)} strict</strong> and <strong>{loose_count} loose</strong> AMR gene hits.</div>
+    </div>
+  </div>
+  {"<table class='data-table'><thead><tr><th>Gene</th><th>Drug Class</th><th>Mechanism</th><th>Identity</th></tr></thead><tbody>" + strict_rows + "</tbody></table>" if strict_hits else "<p class='no-data'>No strict AMR hits detected.</p>"}
+  <div class="source-note">Source: <code>05_annotation/rgi/rgi_results.txt</code> · Database: CARD</div>
+</div>"""
+
+    # ── eggNOG ──
+    eggnog_section = ""
+    if eggnog.get("annotated", 0) > 0:
+        cog_cats = {
+            "J": "Translation", "A": "RNA processing", "K": "Transcription",
+            "L": "Replication/repair", "B": "Chromatin structure", "D": "Cell cycle",
+            "Y": "Nuclear structure", "V": "Defense", "T": "Signal transduction",
+            "M": "Cell wall/membrane", "N": "Cell motility", "Z": "Cytoskeleton",
+            "W": "Extracellular", "U": "Secretion/vesicular", "O": "Chaperones",
+            "X": "Mobilome", "C": "Energy production", "G": "Carbohydrate metabolism",
+            "E": "Amino acid metabolism", "F": "Nucleotide metabolism",
+            "H": "Coenzyme metabolism", "I": "Lipid metabolism",
+            "P": "Inorganic ion transport", "Q": "Secondary metabolites",
+            "R": "General function", "S": "Unknown function",
+        }
+        cog_rows = ""
+        for cat, count in sorted(eggnog["cog_counts"].items(), key=lambda x: -x[1]):
+            desc = cog_cats.get(cat, cat)
+            cog_rows += f"<tr><td><code>{cat}</code></td><td>{desc}</td><td>{count}</td></tr>"
+        eggnog_section = f"""
+<div id="eggnog" class="tool-block">
+  <div class="tool-header">
+    <span class="tool-pill">COG</span>
+    <div>
+      <div class="tool-name">eggNOG-mapper — Functional Annotation</div>
+      <div class="tool-desc">eggNOG-mapper assigned COG categories, KEGG KO numbers, and GO terms to predicted proteins using DIAMOND search against the eggNOG database.
+      <strong>{eggnog['annotated']}</strong> proteins annotated · <strong>{eggnog['kegg_count']}</strong> KEGG KO assignments · <strong>{eggnog['go_count']}</strong> GO terms</div>
+    </div>
+  </div>
+  <table class="data-table">
+    <thead><tr><th>COG</th><th>Function</th><th>Genes</th></tr></thead>
+    <tbody>{cog_rows}</tbody>
+  </table>
+  <div class="source-note">Source: <code>05_annotation/eggnog/polished.emapper.annotations</code></div>
+</div>"""
+
+    # ── InterProScan ──
+    ips_section = ""
+    if ips.get("unique_proteins", 0) > 0:
+        db_rows = ""
+        for db, count in sorted(ips["db_counts"].items(), key=lambda x: -x[1]):
+            db_rows += f"<tr><td>{db}</td><td>{count}</td></tr>"
+        ips_section = f"""
+<div id="interproscan" class="tool-block">
+  <div class="tool-header">
+    <span class="tool-pill">IPS</span>
+    <div>
+      <div class="tool-name">InterProScan — Protein Domain Annotation</div>
+      <div class="tool-desc">InterProScan searched predicted proteins against Pfam, Gene3D, TIGRFAM, HAMAP, SMART, Coils, ProSitePatterns, and ProSiteProfiles.
+      <strong>{ips['unique_proteins']}</strong> proteins matched at least one domain · <strong>{ips['go_count']}</strong> unique GO terms assigned</div>
+    </div>
+  </div>
+  <table class="data-table">
+    <thead><tr><th>Database</th><th>Hits</th></tr></thead>
+    <tbody>{db_rows}</tbody>
+  </table>
+  <div class="source-note">Source: <code>05_annotation/interproscan/polished.faa.tsv</code></div>
+</div>"""
 
     # ── Tree ──
     tree_section = ""
@@ -1001,6 +1189,9 @@ details.tool-details[open] summary{{margin-bottom:10px;color:var(--text)}}
     {ani_html}
     <div class="source-note">Source: <code>08_taxonomy/fastani/ani_results.tsv</code></div>
   </div>
+  {rgi_section}
+  {eggnog_section}
+  {ips_section}
   {tree_section}
 </div>
 
@@ -1147,6 +1338,9 @@ def main():
         "ma_modules":      ma_modules,
         "ma_heatmap_b64":  ma_heatmap_b64,
         "ma_barplot_b64":  ma_barplot_b64,
+        "rgi":             parse_rgi("prism_outputs/05_annotation/rgi/rgi_results.txt"),
+        "eggnog":          parse_eggnog("prism_outputs/05_annotation/eggnog/polished.emapper.annotations"),
+        "interproscan":    parse_interproscan("prism_outputs/05_annotation/interproscan/polished.faa.tsv"),
     }
 
     html = generate_html(args.sample, data)
