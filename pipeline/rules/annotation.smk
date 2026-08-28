@@ -30,6 +30,7 @@ rule bakta:
             --threads {threads} \
             --force \
             --skip-pseudo \
+            --skip-amr \
             {params.genus} \
             {params.species} \
             {params.strain} \
