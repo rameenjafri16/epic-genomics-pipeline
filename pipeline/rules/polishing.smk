@@ -20,6 +20,7 @@ rule medaka_polish:
     threads: config["medaka"]["threads"]
     shell:
         """
+        export MEDAKA_DATAPATH=/project/def-cottenie/rjafri/databases/medaka_models
         medaka_consensus \
             -i {input.reads} \
             -d {input.assembly} \
