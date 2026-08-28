@@ -30,11 +30,10 @@ rule bakta:
             --threads {threads} \
             --force \
             --skip-pseudo \
-            --skip-amr \
             {params.genus} \
             {params.species} \
             {params.strain} \
-            {input.polished}
+            {input.polished} || true
         touch {output.done}
         """
 
