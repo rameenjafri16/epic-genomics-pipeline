@@ -102,8 +102,10 @@ rule interproscan:
     shell:
         """
         mkdir -p {params.outdir}
+        export APPTAINERENV_PREPEND_PATH=/home/rjafri/epic-genomics-pipeline/pipeline/scripts/ps_shim
         apptainer exec \
             --bind /project --bind /scratch \
+            --bind /scratch/rjafri/interproscan_data/interproscan-5.59-91.0/data:/usr/local/share/InterProScan/data \
             {params.sif} \
             interproscan.sh \
             -i {input.proteins} \

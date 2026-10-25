@@ -9,7 +9,8 @@ rule bakta:
         polished = "prism_outputs/03_polishing/medaka/polished.fasta"
     output:
         done = "prism_outputs/05_annotation/bakta/annotation.done",
-        ffn = "prism_outputs/05_annotation/bakta/polished.ffn"
+        ffn = "prism_outputs/05_annotation/bakta/polished.ffn",
+        faa = "prism_outputs/05_annotation/bakta/polished.faa"
     params:
         outdir = "prism_outputs/05_annotation/bakta",
         database = config["bakta"]["database"],

@@ -1,0 +1,16 @@
+#!/bin/sh
+# Minimal stand-in for: ps -o pid,vsize,rss,command -p PID (BusyBox lacks -p)
+pid=""
+while [ $# -gt 0 ]; do
+  case "$1" in
+    -p) pid="$2"; shift 2 ;;
+    -o) shift 2 ;;
+    *) shift ;;
+  esac
+done
+[ -n "$pid" ] && [ -r "/proc/$pid/status" ] || exit 1
+vsz=$(awk '/^VmSize:/ {print $2}' "/proc/$pid/status")
+rss=$(awk '/^VmRSS:/ {print $2}' "/proc/$pid/status")
+cmd=$(tr '\0' ' ' < "/proc/$pid/cmdline")
+echo "  PID    VSZ   RSS COMMAND"
+echo "$pid ${vsz:-0} ${rss:-0} $cmd"
