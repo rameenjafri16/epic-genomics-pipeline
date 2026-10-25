@@ -38,23 +38,25 @@ rule download_references:
         """
         mkdir -p {params.outdir}
 
-        TAXON=$(awk -F'\t' '{{split($2,a,";"); print a[6]}}' {input.hits} | \
-            grep -v "UCG\|metagenome\|uncultured" | \
-            head -1 | sed 's/^ //')
-        if [ -z "$TAXON" ]; then
-            TAXON=$(awk -F'\t' '{{split($2,a,";"); print a[5]}}' {input.hits} | \
+        TAXON=""
+        for FIELD in 6 5 4; do
+            CAND=$(awk -F'\t' -v f=$FIELD '{{split($2,a,";"); print a[f]}}' {input.hits} | \
                 grep -v "UCG\|metagenome\|uncultured" | \
-                head -1 | sed 's/^ //')
-        fi
+                head -1 | sed 's/^ //' || true)
+            if [ -n "$CAND" ]; then TAXON="$CAND"; break; fi
+        done
 
-        echo "Downloading references for: $TAXON"
-        datasets download genome taxon "$TAXON" \
-            --assembly-source RefSeq \
-            --assembly-level complete \
-            --include genome \
-            --filename {params.outdir}/references.zip || true
-        unzip -o {params.outdir}/references.zip 2>/dev/null -d {params.outdir}/
-        find {params.outdir}/ncbi_dataset/data -name "*.fna" -type f 2>/dev/null > {output.reference_list} || touch {output.reference_list}
+        echo "Downloading references for: ${{TAXON:-none}}"
+        if [ -n "$TAXON" ]; then
+            datasets download genome taxon "$TAXON" \
+                --assembly-source RefSeq \
+                --assembly-level complete \
+                --include genome \
+                --filename {params.outdir}/references.zip || true
+            unzip -o {params.outdir}/references.zip -d {params.outdir}/ > /dev/null 2>&1 || true
+        fi
+        find {params.outdir}/ncbi_dataset/data -name "*.fna" -type f 2>/dev/null > {output.reference_list} || true
+        touch {output.reference_list}
         """
 
 rule extract_16S:
