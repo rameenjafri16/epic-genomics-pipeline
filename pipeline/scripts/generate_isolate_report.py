@@ -353,9 +353,13 @@ def assembly_health(n50, mean_cov, completeness):
             "Moderate assembly.", \
             f"N50 of {fmt_bp(n50)} at {mean_cov:.0f}× coverage. Interpret results with some caution."
     else:
-        return "poor", "#F42E2A", \
-            "Highly fragmented assembly at low coverage.", \
-            f"N50 of only {fmt_bp(n50)} with {mean_cov:.0f}× coverage and {comp:.1f}% completeness. This isolate likely needs re-sequencing — treat all downstream results as preliminary."
+        if mean_cov < 30:
+            return "poor", "#F42E2A", \
+                "Low coverage.", \
+                f"Mean coverage is only {mean_cov:.0f}× (N50 {fmt_bp(n50)}, {comp:.1f}% completeness). Too little data for a reliable assembly, so this isolate likely needs more sequencing. Treat all downstream results as preliminary."
+        return "fair", "#FE8403", \
+            "Fragmented assembly.", \
+            f"N50 of {fmt_bp(n50)} at {mean_cov:.0f}× coverage with {comp:.1f}% completeness. Coverage is ample, so the fragmentation more likely reflects short reads or repeats than too little data. Gene content is likely well represented, but contig structure, plasmids and gene neighbourhoods are not reliable."
 
 def taxonomy_lineage(vsearch_hits):
     if not vsearch_hits:
@@ -364,6 +368,16 @@ def taxonomy_lineage(vsearch_hits):
     identity = vsearch_hits[0]["identity"]
     parts = [p.strip() for p in tax.split(";")]
     labels = ["Domain", "Phylum", "Class", "Order", "Family", "Genus", "Species"]
+    import re
+    cleaned = []
+    for p in parts:
+        low = p.lower()
+        if "metagenome" in low or low.startswith("uncultured") or low.startswith("unidentified"):
+            p = "unresolved"
+        elif re.match(r"^UCG-[0-9]+$", p):
+            p = p + " (uncultured group)"
+        cleaned.append(p)
+    parts = cleaned
     return list(zip(labels[:len(parts)], parts)), identity
 
 
@@ -615,7 +629,7 @@ def generate_html(sample, data):
                 <div class="ani-icon">🔬</div>
                 <div>
                     <div class="ani-title">No FastANI hit above the detection limit</div>
-                    <div class="ani-desc">FastANI found no reference genome above its detection limit (roughly 80% ANI) for <em>{sample}</em>.{mash_txt} A genome this distant from every available RefSeq reference cannot be placed at species level by ANI. Treat the 16S assignment (<em>{genus}</em>) as the working identification, and consider a phylogenomic placement (for example GTDB-Tk) to resolve it.</div>
+                    <div class="ani-desc">FastANI found no reference genome above its detection limit (roughly 80% ANI) for <em>{sample}</em>.{mash_txt} A genome this distant from every available RefSeq reference cannot be placed at species level by ANI. Treat the 16S-based placement (lowest informative rank: <em>{ref_taxon}</em>) as the working identification, and consider a phylogenomic placement (for example GTDB-Tk) to resolve it.</div>
                 </div>
             </div>"""
 
