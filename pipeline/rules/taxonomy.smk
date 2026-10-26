@@ -47,6 +47,7 @@ rule download_references:
         done
 
         echo "Downloading references for: ${{TAXON:-none}}"
+        echo "${{TAXON:-none}}" > {params.outdir}/taxon_used.txt
         if [ -n "$TAXON" ]; then
             datasets download genome taxon "$TAXON" \
                 --assembly-source RefSeq \

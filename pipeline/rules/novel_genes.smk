@@ -56,7 +56,7 @@ rule reference_proteomes:
 
 rule orthofinder:
     input:
-        proteins = "prism_outputs/04_gene_prediction/pyrodigal/genes.faa",
+        proteins = "prism_outputs/05_annotation/bakta/polished.faa",
         proteomes = "prism_outputs/07_novel_genes/orthofinder/reference_proteomes"
     output:
         done = "prism_outputs/07_novel_genes/orthofinder/orthofinder.done"

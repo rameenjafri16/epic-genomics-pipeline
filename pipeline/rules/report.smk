@@ -29,6 +29,7 @@ rule generate_report:
         multiqc = "prism_outputs/multiqc/multiqc_report.html",
         checkm2 = "prism_outputs/06_qc/checkm2/quality_report.tsv",
         taxonomy = "prism_outputs/08_taxonomy/taxonomy.done",
+        orthofinder = "prism_outputs/07_novel_genes/orthofinder/orthofinder.done",
         interproscan = "prism_outputs/05_annotation/interproscan/interproscan.done" if config["global"]["run_interproscan"] else []
     output:
         report = "html/report.html"

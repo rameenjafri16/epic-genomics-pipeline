@@ -394,6 +394,95 @@ RAINBOW_6_TRANSLUCENT = [
 
 # ── HTML generation ───────────────────────────────────────────────────────────
 
+def parse_mash(path):
+    """Closest reference by Mash distance (first row of distances.sorted.tsv)."""
+    if not path or not os.path.exists(path):
+        return None
+    try:
+        with open(path) as f:
+            line = f.readline().strip()
+        parts = line.split("\t")
+        if len(parts) < 3:
+            return None
+        return {"ref": os.path.basename(parts[1]), "dist": float(parts[2])}
+    except Exception:
+        return None
+
+
+def parse_orthofinder(outdir, bakta_tsv):
+    """Summarise OrthoFinder results for the isolate and list genes with no homolog in the references."""
+    import glob
+    import re
+    res = glob.glob(os.path.join(outdir, "input", "OrthoFinder", "Results_*"))
+    if not res:
+        return None
+    res = sorted(res)[-1]
+    stats_dir = os.path.join(res, "Comparative_Genomics_Statistics")
+    overall = {}
+    per = {}
+    try:
+        with open(os.path.join(stats_dir, "Statistics_Overall.tsv")) as f:
+            for line in f:
+                m = re.match(r"^(.*?)[\t ]+([0-9.]+)\s*$", line)
+                if m:
+                    overall[m.group(1).strip()] = m.group(2)
+        with open(os.path.join(stats_dir, "Statistics_PerSpecies.tsv")) as f:
+            lines = f.read().split("\n")
+        names = [h for h in lines[0].split("\t") if h.strip()]
+        i = names.index("isolate")
+        for line in lines[1:]:
+            if not line.strip():
+                break
+            parts = line.split("\t")
+            vals = parts[1:]
+            if len(vals) > i:
+                per[parts[0].strip()] = vals[i]
+    except Exception:
+        return None
+
+    ann = {}
+    try:
+        with open(bakta_tsv) as f:
+            for line in f:
+                if line.startswith("#"):
+                    continue
+                p = line.rstrip("\n").split("\t")
+                if len(p) >= 8:
+                    ann[p[5]] = {"contig": p[0], "product": p[7]}
+    except Exception:
+        pass
+
+    def read_cols(path):
+        with open(path) as f:
+            rows = [l.rstrip("\n").split("\t") for l in f if l.strip()]
+        return rows[0], rows[1:]
+
+    genes = []
+    try:
+        hdr, rows = read_cols(os.path.join(res, "Orthogroups", "Orthogroups_UnassignedGenes.tsv"))
+        i = hdr.index("isolate")
+        for r in rows:
+            if len(r) > i and r[i].strip():
+                for g in r[i].split(","):
+                    genes.append({"gene": g.strip(), "og": r[0], "kind": "No homolog in references"})
+        hdr, rows = read_cols(os.path.join(res, "Orthogroups", "Orthogroups.tsv"))
+        i = hdr.index("isolate")
+        for r in rows:
+            others = [c for j, c in enumerate(r) if j >= 1 and j != i and c.strip()]
+            if len(r) > i and r[i].strip() and not others:
+                for g in r[i].split(","):
+                    genes.append({"gene": g.strip(), "og": r[0], "kind": "Isolate-only orthogroup"})
+    except Exception:
+        return None
+
+    for g in genes:
+        a = ann.get(g["gene"], {})
+        g["product"] = a.get("product", "-")
+        g["contig"] = a.get("contig", "-")
+        g["hypo"] = g["product"].lower().startswith("hypothetical") if g["gene"] in ann else None
+    return {"overall": overall, "per": per, "genes": genes}
+
+
 def generate_html(sample, data):
     contigs   = data["contigs"]
     quast     = data["quast"]
@@ -415,6 +504,8 @@ def generate_html(sample, data):
     rgi          = data["rgi"]
     eggnog       = data["eggnog"]
     ips          = data["interproscan"]
+    mash         = data.get("mash")
+    of           = data.get("orthofinder")
 
     total_len, n50, mean_cov, largest, n_contigs = assembly_stats(contigs)
     completeness  = checkm2.get("Completeness", "—")
@@ -492,31 +583,41 @@ def generate_html(sample, data):
         bc_html = '<div class="breadcrumb">' + '<div class="bc-sep">›</div>'.join(items) + '</div>'
 
     # ── ANI ──
+    ref_taxon = (read_file("prism_outputs/08_taxonomy/references/taxon_used.txt") or "").strip()
+    if not ref_taxon or ref_taxon == "none":
+        ref_taxon = genus
     ani_html = ""
     if ani_raw is not None:
         ani_lines = [l for l in (ani_raw or "").strip().split("\n") if l.strip()]
-        if not ani_lines:
-            ani_html = f"""<div class="ani-box ani-novel">
-                <div class="ani-icon">🔬</div>
+        parts = ani_lines[0].split("\t") if ani_lines else []
+        hit = None
+        if len(parts) >= 3:
+            try:
+                hit = (os.path.basename(parts[1]), float(parts[2]))
+            except ValueError:
+                hit = None
+        if hit:
+            ref, ani_val = hit
+            flag = "Same species — ANI ≥ 95%" if ani_val >= 95 else f"Below species threshold (ANI = {ani_val:.2f}%)"
+            cls  = "ani-same" if ani_val >= 95 else "ani-diff"
+            ani_html = f"""<div class="ani-box {cls}">
+                <div class="ani-val-big">{ani_val:.2f}%</div>
                 <div>
-                    <div class="ani-title">No FastANI hit detected at any threshold</div>
-                    <div class="ani-desc">Whole-genome ANI between <em>{sample}</em> and the closest Monoglobus reference (GCF_963360705.1) fell below the minimum detectable threshold even at minFraction=0.1. Combined with 16S identity of {tax_identity}% to <em>{genus}</em>, this strongly suggests <strong>{sample} is a novel species within the {genus} genus</strong> — genomically distinct from all sequenced representatives.</div>
+                    <div class="ani-title">Closest reference: {ref}</div>
+                    <div class="ani-desc">{flag}</div>
                 </div>
             </div>"""
         else:
-            parts = ani_lines[0].split("\t")
-            if len(parts) >= 3:
-                ref = os.path.basename(parts[1])
-                ani_val = float(parts[2])
-                flag = "Same species — ANI ≥ 95%" if ani_val >= 95 else f"Below species threshold — likely novel (ANI = {ani_val:.2f}%)"
-                cls  = "ani-same" if ani_val >= 95 else "ani-diff"
-                ani_html = f"""<div class="ani-box {cls}">
-                    <div class="ani-val-big">{ani_val:.2f}%</div>
-                    <div>
-                        <div class="ani-title">Closest reference: {ref}</div>
-                        <div class="ani-desc">{flag}</div>
-                    </div>
-                </div>"""
+            mash_txt = ""
+            if mash:
+                mash_txt = f" The closest reference by Mash distance was <em>{mash['ref']}</em> (distance {mash['dist']:.3f}, roughly {100 * (1 - mash['dist']):.0f}% identity)."
+            ani_html = f"""<div class="ani-box ani-novel">
+                <div class="ani-icon">🔬</div>
+                <div>
+                    <div class="ani-title">No FastANI hit above the detection limit</div>
+                    <div class="ani-desc">FastANI found no reference genome above its detection limit (roughly 80% ANI) for <em>{sample}</em>.{mash_txt} A genome this distant from every available RefSeq reference cannot be placed at species level by ANI. Treat the 16S assignment (<em>{genus}</em>) as the working identification, and consider a phylogenomic placement (for example GTDB-Tk) to resolve it.</div>
+                </div>
+            </div>"""
 
     # ── NanoPlot collapsible ──
     nanoplot_section = ""
@@ -736,6 +837,50 @@ def generate_html(sample, data):
     <tbody>{db_rows}</tbody>
   </table>
   <div class="source-note">Source: <code>05_annotation/interproscan/polished.faa.tsv</code></div>
+</div>"""
+
+    # ── OrthoFinder ──
+    of_section = ""
+    if of and of.get("per"):
+        from html import escape as _hesc
+        per = of["per"]
+        ov = of["overall"]
+        genes = of["genes"]
+        n_genes = per.get("Number of genes", "-")
+        pct_assigned = per.get("Percentage of genes in orthogroups", "-")
+        n_unassigned = per.get("Number of unassigned genes", "-")
+        n_specific = per.get("Number of genes in species-specific orthogroups", "-")
+        try:
+            n_refs = int(float(ov.get("Number of species", "0"))) - 1
+        except ValueError:
+            n_refs = 0
+        n_hypo = sum(1 for g in genes if g["hypo"] is True)
+        n_annot = sum(1 for g in genes if g["hypo"] is False)
+        if n_annot + n_hypo == 0:
+            annot_txt = "."
+        else:
+            annot_txt = f": <strong>{n_annot}</strong> carry a functional annotation and <strong>{n_hypo}</strong> are hypothetical."
+        gene_rows = ""
+        for g in sorted(genes, key=lambda x: ({False: 0, True: 1, None: 2}[x["hypo"]], x["gene"])):
+            status = "hypothetical" if g["hypo"] else ("annotated" if g["hypo"] is False else "not matched to Bakta")
+            gene_rows += f"<tr><td>{_hesc(g['gene'])}</td><td>{_hesc(g['contig'])}</td><td>{_hesc(g['product'])}</td><td>{status}</td><td>{_hesc(g['kind'])}</td></tr>"
+        of_section = f"""
+<div id="orthofinder" class="tool-block">
+  <div class="tool-header">
+    <span class="tool-pill">7</span>
+    <div>
+      <div class="tool-name">OrthoFinder — novel gene candidates</div>
+      <div class="tool-desc">The isolate's proteins (from Bakta) were compared with {n_refs} RefSeq genomes chosen as the closest by Mash distance. <strong>{pct_assigned}%</strong> of the isolate's {n_genes} genes belong to orthogroups shared with at least one reference. <strong>{n_unassigned}</strong> genes are unassigned and <strong>{n_specific}</strong> more sit in isolate-only orthogroups, giving <strong>{len(genes)}</strong> genes with no homolog in the references{annot_txt} These are candidates, not proof of novelty. At this evolutionary distance many reflect ordinary divergence, and short gene fragments from residual sequencing errors can also fail to match.</div>
+    </div>
+  </div>
+  <details class="tool-details">
+    <summary>All {len(genes)} genes without a homolog in the references</summary>
+    <table class="data-table">
+      <thead><tr><th>Gene</th><th>Contig</th><th>Bakta product</th><th>Status</th><th>OrthoFinder</th></tr></thead>
+      <tbody>{gene_rows}</tbody>
+    </table>
+  </details>
+  <div class="source-note">Source: <code>07_novel_genes/orthofinder/</code> · annotations from <code>05_annotation/bakta/polished.tsv</code></div>
 </div>"""
 
     # ── Tree ──
@@ -1033,6 +1178,10 @@ details.tool-details[open] summary{{margin-bottom:10px;color:var(--text)}}
     <a href="#qc" class="sb-link"><div class="sb-dot"></div>CheckM2 + BUSCO</a>
   </div>
   <div class="sb-section">
+    <div class="sb-label">Novel genes</div>
+    <a href="#orthofinder" class="sb-link"><div class="sb-dot"></div>OrthoFinder</a>
+  </div>
+  <div class="sb-section">
     <div class="sb-label">Taxonomy</div>
     <a href="#taxonomy" class="sb-link"><div class="sb-dot"></div>16S lineage</a>
     <a href="#ani" class="sb-link"><div class="sb-dot"></div>FastANI</a>
@@ -1183,7 +1332,7 @@ details.tool-details[open] summary{{margin-bottom:10px;color:var(--text)}}
       <span class="tool-pill">8b</span>
       <div>
         <div class="tool-name">FastANI — whole-genome average nucleotide identity</div>
-        <div class="tool-desc">ANI is the gold standard for bacterial species delineation. Genomes with ANI ≥95% are considered the same species; ≥70% the same genus. Reference genomes for <em>{genus}</em> were downloaded from NCBI RefSeq.</div>
+        <div class="tool-desc">ANI is the gold standard for bacterial species delineation. Genomes with ANI ≥95% are considered the same species; ≥70% the same genus. Reference genomes for <em>{ref_taxon}</em> (the lowest taxonomic rank with complete RefSeq genomes available) were downloaded from NCBI RefSeq.</div>
       </div>
     </div>
     {ani_html}
@@ -1192,6 +1341,7 @@ details.tool-details[open] summary{{margin-bottom:10px;color:var(--text)}}
   {rgi_section}
   {eggnog_section}
   {ips_section}
+  {of_section}
   {tree_section}
 </div>
 
@@ -1341,6 +1491,8 @@ def main():
         "rgi":             parse_rgi("prism_outputs/05_annotation/rgi/rgi_results.txt"),
         "eggnog":          parse_eggnog("prism_outputs/05_annotation/eggnog/polished.emapper.annotations"),
         "interproscan":    parse_interproscan("prism_outputs/05_annotation/interproscan/polished.faa.tsv"),
+        "mash":            parse_mash("prism_outputs/07_novel_genes/orthofinder/mash/distances.sorted.tsv"),
+        "orthofinder":     parse_orthofinder("prism_outputs/07_novel_genes/orthofinder", "prism_outputs/05_annotation/bakta/polished.tsv"),
     }
 
     html = generate_html(args.sample, data)
