@@ -34,7 +34,7 @@ rule bakta:
             {params.genus} \
             {params.species} \
             {params.strain} \
-            {input.polished} || true
+            {input.polished}
         touch {output.done}
         """
 
