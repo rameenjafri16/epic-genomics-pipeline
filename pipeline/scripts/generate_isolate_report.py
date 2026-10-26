@@ -497,6 +497,57 @@ def parse_orthofinder(outdir, bakta_tsv):
     return {"overall": overall, "per": per, "genes": genes}
 
 
+def parse_ref_names(path):
+    """Map assembly accession -> organism name from NCBI's assembly_data_report.jsonl."""
+    names = {}
+    if not path or not os.path.exists(path):
+        return names
+    try:
+        with open(path) as f:
+            for line in f:
+                line = line.strip()
+                if not line:
+                    continue
+                r = json.loads(line)
+                acc = r.get("accession")
+                org = (r.get("organism") or {}).get("organismName")
+                if acc and org:
+                    names[acc] = org
+    except Exception:
+        pass
+    return names
+
+
+def parse_species_tree(outdir, ref_names, sample):
+    """OrthoFinder rooted species tree with readable leaf labels."""
+    import glob
+    import re
+    res = glob.glob(os.path.join(outdir, "input", "OrthoFinder", "Results_*", "Species_Tree", "SpeciesTree_rooted.txt"))
+    if not res:
+        return None
+    try:
+        with open(sorted(res)[-1]) as f:
+            nwk = f.read().strip()
+    except Exception:
+        return None
+
+    def sub(m):
+        pre, leaf = m.group(1), m.group(2)
+        if leaf == "isolate":
+            new = sample + "_this_isolate"
+        else:
+            mm = re.match(r"^(GC[AF]_[0-9]+\.[0-9]+)", leaf)
+            if mm:
+                acc = mm.group(1)
+                org = re.sub(r"[^A-Za-z0-9._-]+", "_", ref_names.get(acc, "reference"))
+                new = org + "_" + acc
+            else:
+                new = leaf
+        return pre + new
+
+    return re.sub(r"([(,])([^(),:;]+)(?=:)", sub, nwk)
+
+
 def generate_html(sample, data):
     contigs   = data["contigs"]
     quast     = data["quast"]
@@ -878,6 +929,45 @@ def generate_html(sample, data):
         for g in sorted(genes, key=lambda x: ({False: 0, True: 1, None: 2}[x["hypo"]], x["gene"])):
             status = "hypothetical" if g["hypo"] else ("annotated" if g["hypo"] is False else "not matched to Bakta")
             gene_rows += f"<tr><td>{_hesc(g['gene'])}</td><td>{_hesc(g['contig'])}</td><td>{_hesc(g['product'])}</td><td>{status}</td><td>{_hesc(g['kind'])}</td></tr>"
+        of_tree_html = ""
+        sp_tree = data.get("species_tree")
+        if sp_tree:
+            sp_tree_escaped = sp_tree.replace("\\", "\\\\").replace("`", "\\`")
+            of_tree_html = f"""
+  <div class="tool-desc" style="margin-top:1rem"><strong>Species tree.</strong> Inferred by OrthoFinder from all orthogroups shared across the {n_refs + 1} genomes. With so few genomes the topology and especially the root are tentative; node labels are support values from 0 to 1 and branch lengths are substitutions per site. Reference genomes are labelled by organism and accession. Use this to see which reference the isolate sits closest to, not to assign it a taxonomy.</div>
+  <div id="phylocanvas-species-tree" style="width:100%;height:300px;border-radius:8px;overflow:hidden;background:#1a1a2e;margin-bottom:1rem"></div>
+  <script>
+  (function() {{
+    function initSpTree() {{
+      if (typeof phylocanvas === 'undefined') {{
+        setTimeout(initSpTree, 100);
+        return;
+      }}
+      var container = document.getElementById('phylocanvas-species-tree');
+      var tree = new phylocanvas.PhylocanvasGL(container, {{
+        size: {{ width: container.offsetWidth || 800, height: 300 }},
+        source: `{sp_tree_escaped}`,
+        type: phylocanvas.TreeTypes.Rectangular,
+        showLabels: true,
+        showLeafLabels: true,
+        nodeSize: 8,
+        fontSize: 13,
+        fontFamily: 'Space Grotesk, sans-serif',
+        padding: 24,
+        colour: [224, 224, 240, 255],
+        strokeColour: [250, 221, 0, 200],
+        fillColour: [250, 221, 0, 255],
+        highlightColour: [254, 132, 3, 255],
+        backgroundColour: [26, 26, 46, 255],
+        branchColour: [160, 160, 200, 220],
+      }});
+      window.addEventListener('resize', function() {{
+        tree.resize(container.offsetWidth, 300);
+      }});
+    }}
+    initSpTree();
+  }})();
+  </script>"""
         of_section = f"""
 <div id="orthofinder" class="tool-block">
   <div class="tool-header">
@@ -887,6 +977,7 @@ def generate_html(sample, data):
       <div class="tool-desc">The isolate's proteins (from Bakta) were compared with {n_refs} RefSeq genomes chosen as the closest by Mash distance. <strong>{pct_assigned}%</strong> of the isolate's {n_genes} genes belong to orthogroups shared with at least one reference. <strong>{n_unassigned}</strong> genes are unassigned and <strong>{n_specific}</strong> more sit in isolate-only orthogroups, giving <strong>{len(genes)}</strong> genes with no homolog in the references{annot_txt} These are candidates, not proof of novelty. At this evolutionary distance many reflect ordinary divergence, and short gene fragments from residual sequencing errors can also fail to match.</div>
     </div>
   </div>
+  {of_tree_html}
   <details class="tool-details">
     <summary>All {len(genes)} genes without a homolog in the references</summary>
     <table class="data-table">
@@ -1507,6 +1598,7 @@ def main():
         "interproscan":    parse_interproscan("prism_outputs/05_annotation/interproscan/polished.faa.tsv"),
         "mash":            parse_mash("prism_outputs/07_novel_genes/orthofinder/mash/distances.sorted.tsv"),
         "orthofinder":     parse_orthofinder("prism_outputs/07_novel_genes/orthofinder", "prism_outputs/05_annotation/bakta/polished.tsv"),
+        "species_tree":    parse_species_tree("prism_outputs/07_novel_genes/orthofinder", parse_ref_names("prism_outputs/08_taxonomy/references/ncbi_dataset/data/assembly_data_report.jsonl"), args.sample),
     }
 
     html = generate_html(args.sample, data)
