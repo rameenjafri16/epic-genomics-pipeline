@@ -97,7 +97,7 @@ rule interproscan:
         done = "prism_outputs/05_annotation/interproscan/interproscan.done"
     params:
         outdir = "prism_outputs/05_annotation/interproscan",
-        sif    = "/scratch/rjafri/singularity_cache/interproscan-5.59_91.0.sif"
+        sif    = "/project/def-cottenie/rjafri/containers/interproscan-5.59_91.0.sif"
     threads: config["interproscan"]["threads"]
     shell:
         """
