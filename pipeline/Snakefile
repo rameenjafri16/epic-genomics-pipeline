@@ -120,6 +120,14 @@ rule all:
                   sample=SAMPLES)]
           if config["global"].get("run_interproscan", False) else []),
 
+        *([expand("prism_outputs/05_annotation/metacerberus/annotation.done",
+                  sample=SAMPLES)]
+          if config["global"].get("run_metacerberus", False) else []),
+
+        *([expand("prism_outputs/05_annotation/microbeannotator/annotation.done",
+                  sample=SAMPLES)]
+          if config["global"].get("run_microbeannotator", False) else []),
+
         # Taxonomy — conditional on user choice
         expand("prism_outputs/08_taxonomy/fastani/ani_results.tsv",
                sample=SAMPLES)

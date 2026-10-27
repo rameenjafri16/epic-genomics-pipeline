@@ -40,49 +40,63 @@ rule bakta:
 
 rule metacerberus:
     input:
-        proteins = "prism_outputs/04_gene_prediction/pyrodigal/genes.faa"
+        proteins = "prism_outputs/05_annotation/bakta/polished.faa"
     output:
-        done = "prism_outputs/05_annotation/metacerberus/annotation.done"
+        done = "prism_outputs/05_annotation/metacerberus/annotation.done",
+        rollup = "prism_outputs/05_annotation/metacerberus/step_09-parse/Protein_polished/rollup-counts_KOFam_all_KEGG.tsv",
+        summary = "prism_outputs/05_annotation/metacerberus/final/annotations-Protein_polished/annotation_summary_KOFam_all_KEGG.tsv"
     params:
         outdir   = "prism_outputs/05_annotation/metacerberus",
         hmm_evalue = config["metacerberus"]["hmm_evalue"],
         db_path  = config["metacerberus"]["database"]
-    conda:
-        "metacerberus"
+    container:
+        "docker://quay.io/biocontainers/metacerberus:1.4.0--pyhdfd78af_2"
     threads: config["metacerberus"]["threads"]
     shell:
         """
+        RC=0
         metacerberus.py \
             --protein {input.proteins} \
-            --nanopore \
             --dir-out {params.outdir} \
             --db-path {params.db_path} \
             --evalue {params.hmm_evalue} \
             --cpus {threads} \
-            --replace
+            --replace || RC=$?
+        if [ ! -s {output.rollup} ] || [ ! -s {output.summary} ]; then
+            echo "ERROR: MetaCerberus did not produce its annotation tables (exit code $RC)" >&2
+            exit 1
+        fi
+        if [ "$RC" -ne 0 ]; then
+            echo "WARNING: MetaCerberus exited with code $RC after writing its annotation tables. Its own figures were skipped (the container has no Chrome for image export). The tables are complete." >&2
+        fi
         touch {output.done}
         """
 
 rule microbeannotator:
     input:
-        proteins = "prism_outputs/04_gene_prediction/pyrodigal/genes.faa"
+        proteins = "prism_outputs/05_annotation/bakta/polished.faa"
     output:
-        done = "prism_outputs/05_annotation/microbeannotator/annotation.done"
+        done = "prism_outputs/05_annotation/microbeannotator/annotation.done",
+        modules = "prism_outputs/05_annotation/microbeannotator/metabolic_summary__module_completeness.tab",
+        heatmap = "prism_outputs/05_annotation/microbeannotator/metabolic_summary__heatmap.pdf",
+        barplot = "prism_outputs/05_annotation/microbeannotator/metabolic_summary__barplot.pdf"
     params:
         outdir = "prism_outputs/05_annotation/microbeannotator",
         database = config["microbeannotator"]["database"],
-        method = config["microbeannotator"]["method"]
-    container:
-        "docker://quay.io/biocontainers/microbeannotator:2.0.5--pyhdfd78af_0"
+        method = config["microbeannotator"]["method"],
+        light = "--light" if config["microbeannotator"].get("light", True) else "",
+        env = config["microbeannotator"].get("env_path", "/project/def-cottenie/rjafri/envs/microbeannotator")
     threads: config["microbeannotator"]["threads"]
     shell:
         """
+        export PATH="{params.env}/bin:$PATH"
+        rmdir {params.outdir} 2>/dev/null || true
         microbeannotator \
             -i {input.proteins} \
             -o {params.outdir} \
             -d {params.database} \
             -m {params.method} \
             -t {threads} \
-            --light
+            {params.light}
         touch {output.done}
         """

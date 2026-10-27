@@ -30,7 +30,9 @@ rule generate_report:
         checkm2 = "prism_outputs/06_qc/checkm2/quality_report.tsv",
         taxonomy = "prism_outputs/08_taxonomy/taxonomy.done",
         orthofinder = "prism_outputs/07_novel_genes/orthofinder/orthofinder.done",
-        interproscan = "prism_outputs/05_annotation/interproscan/interproscan.done" if config["global"]["run_interproscan"] else []
+        interproscan = "prism_outputs/05_annotation/interproscan/interproscan.done" if config["global"]["run_interproscan"] else [],
+        metacerberus = "prism_outputs/05_annotation/metacerberus/annotation.done" if config["global"].get("run_metacerberus", False) else [],
+        microbeannotator = "prism_outputs/05_annotation/microbeannotator/annotation.done" if config["global"].get("run_microbeannotator", False) else []
     output:
         report = "html/report.html"
     params:
