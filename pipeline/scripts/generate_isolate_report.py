@@ -568,6 +568,35 @@ def parse_mc_rollup(path):
     return levels if (levels[1] or levels[2]) else None
 
 
+def parse_gtdbtk(outdir):
+    import csv
+    for name in ("gtdbtk.bac120.summary.tsv", "gtdbtk.ar53.summary.tsv"):
+        path = os.path.join(outdir, name)
+        if not os.path.exists(path):
+            continue
+        with open(path, newline="") as fh:
+            rows = list(csv.DictReader(fh, delimiter="\t"))
+        if not rows:
+            continue
+        r = rows[0]
+        ranks = []
+        for part in (r.get("classification") or "").split(";"):
+            part = part.strip()
+            if "__" in part:
+                code, nm = part.split("__", 1)
+                ranks.append((code, nm.strip()))
+        keys = {"method": "classification_method", "note": "note",
+                "closest_ref": "closest_genome_reference",
+                "closest_ani": "closest_genome_ani",
+                "closest_af": "closest_genome_af", "msa": "msa_percent",
+                "ttable": "translation_table", "red": "red_value",
+                "warnings": "warnings"}
+        out = {k: r.get(v, "") for k, v in keys.items()}
+        out["ranks"] = ranks
+        return out
+    return {}
+
+
 def generate_html(sample, data):
     contigs   = data["contigs"]
     quast     = data["quast"]
@@ -700,9 +729,87 @@ def generate_html(sample, data):
                 <div class="ani-icon">🔬</div>
                 <div>
                     <div class="ani-title">No FastANI hit above the detection limit</div>
-                    <div class="ani-desc">FastANI found no reference genome above its detection limit (roughly 80% ANI) for <em>{sample}</em>.{mash_txt} A genome this distant from every available RefSeq reference cannot be placed at species level by ANI. Treat the 16S-based placement (lowest informative rank: <em>{ref_taxon}</em>) as the working identification, and consider a phylogenomic placement (for example GTDB-Tk) to resolve it.</div>
+                    <div class="ani-desc">FastANI found no reference genome above its detection limit (roughly 80% ANI) for <em>{sample}</em>.{mash_txt} A genome this distant from every available RefSeq reference cannot be placed at species level by ANI. Treat the 16S-based placement (lowest informative rank: <em>{ref_taxon}</em>) as the working identification.{' See the GTDB-Tk section below for the phylogenomic placement.' if data.get('gtdbtk') else ' Consider a phylogenomic placement (for example GTDB-Tk) to resolve it.'}</div>
                 </div>
             </div>"""
+
+    # ── GTDB-Tk ──
+    gtdb = data.get("gtdbtk") or {}
+    gtdb_section = ""
+    gtdb_link = ""
+    if gtdb and gtdb.get("ranks"):
+        from html import escape as _esc
+        rank_names = {"d": "Domain", "p": "Phylum", "c": "Class", "o": "Order",
+                      "f": "Family", "g": "Genus", "s": "Species"}
+        def _na(v):
+            return (not v) or str(v).strip().upper() == "N/A"
+        rank_rows = ""
+        for code, nm in gtdb["ranks"]:
+            if nm:
+                shown = _esc(nm)
+                if code in ("g", "s"):
+                    shown = "<em>" + shown + "</em>"
+            else:
+                shown = '<span style="opacity:.6">not assigned</span>'
+            rank_rows += ("<tr><td>" + rank_names.get(code, code)
+                          + "</td><td>" + shown + "</td></tr>")
+        named = [(c, n) for c, n in gtdb["ranks"] if n]
+        species_name = dict(gtdb["ranks"]).get("s", "")
+        closest_txt = ""
+        if not _na(gtdb.get("closest_ref")):
+            closest_txt = (" Closest GTDB reference genome: <code>"
+                           + _esc(gtdb["closest_ref"]) + "</code> (ANI "
+                           + _esc(str(gtdb.get("closest_ani"))) + "%, aligned fraction "
+                           + _esc(str(gtdb.get("closest_af"))) + ").")
+        if species_name:
+            verdict = ("Assigned to GTDB species <em>" + _esc(species_name)
+                       + "</em> by whole-genome ANI (95% species threshold)."
+                       + closest_txt
+                       + " Names with a placeholder code (<em>sp</em> plus digits) are GTDB"
+                       + " working names for genomes without a formally published name.")
+        elif named:
+            lc, ln = named[-1]
+            verdict = ("Placed in " + rank_names.get(lc, lc).lower() + " <em>" + _esc(ln)
+                       + "</em>, but no GTDB species reference reaches the 95% ANI threshold, so <em>"
+                       + sample + "</em> is a candidate novel species within this lineage."
+                       + " Confirm with a dedicated comparison before describing it.")
+        else:
+            verdict = "GTDB-Tk could not assign a lineage."
+        stat_rows = ""
+        for label, key, suffix in (("Classification method", "method", ""),
+                                   ("Marker alignment (MSA)", "msa", "%"),
+                                   ("Translation table", "ttable", ""),
+                                   ("RED value", "red", "")):
+            v = gtdb.get(key)
+            if not _na(v):
+                stat_rows += ("<tr><td>" + label + "</td><td>"
+                              + _esc(str(v)) + suffix + "</td></tr>")
+        warn_txt = ""
+        if not _na(gtdb.get("warnings")):
+            warn_txt = ('<div class="source-note">GTDB-Tk warnings: '
+                        + _esc(gtdb["warnings"]) + "</div>")
+        gtdb_link = '<a href="#gtdb" class="sb-link"><div class="sb-dot"></div>GTDB-Tk</a>'
+        gtdb_section = f"""
+<div id="gtdb" class="tool-block">
+  <div class="tool-header">
+    <span class="tool-pill">8c</span>
+    <div>
+      <div class="tool-name">GTDB-Tk — phylogenomic classification</div>
+      <div class="tool-desc">The genome was placed on the Genome Taxonomy Database reference tree using 120 conserved bacterial marker genes (GTDB release 232). GTDB taxonomy is based on genome phylogeny and can differ from NCBI names, so lineage names here may not match the reference lists used elsewhere in this report.</div>
+    </div>
+  </div>
+  <div class="ani-box"><div class="ani-icon">🧬</div><div><div class="ani-title">GTDB-Tk result</div><div class="ani-desc">{verdict}</div></div></div>
+  <details class="tool-details" open>
+    <summary><span class="det-pill">table</span>GTDB lineage</summary>
+    <table class="data-table"><thead><tr><th>Rank</th><th>Assignment</th></tr></thead><tbody>{rank_rows}</tbody></table>
+  </details>
+  <details class="tool-details">
+    <summary><span class="det-pill">table</span>Placement details</summary>
+    <table class="data-table"><tbody>{stat_rows}</tbody></table>
+    {warn_txt}
+  </details>
+  <div class="source-note">Source: <code>08_taxonomy/gtdbtk/gtdbtk.bac120.summary.tsv</code></div>
+</div>"""
 
     # ── NanoPlot collapsible ──
     nanoplot_section = ""
@@ -1354,6 +1461,7 @@ details.tool-details[open] summary{{margin-bottom:10px;color:var(--text)}}
     <div class="sb-label">Taxonomy</div>
     <a href="#taxonomy" class="sb-link"><div class="sb-dot"></div>16S lineage</a>
     <a href="#ani" class="sb-link"><div class="sb-dot"></div>FastANI</a>
+    {gtdb_link}
     <a href="#tree" class="sb-link"><div class="sb-dot"></div>Phylogeny</a>
   </div>
 </nav>
@@ -1507,6 +1615,7 @@ details.tool-details[open] summary{{margin-bottom:10px;color:var(--text)}}
     {ani_html}
     <div class="source-note">Source: <code>08_taxonomy/fastani/ani_results.tsv</code></div>
   </div>
+  {gtdb_section}
   {rgi_section}
   {eggnog_section}
   {ips_section}
@@ -1661,6 +1770,7 @@ def main():
         "rgi":             parse_rgi("prism_outputs/05_annotation/rgi/rgi_results.txt"),
         "eggnog":          parse_eggnog("prism_outputs/05_annotation/eggnog/polished.emapper.annotations"),
         "interproscan":    parse_interproscan("prism_outputs/05_annotation/interproscan/polished.faa.tsv"),
+        "gtdbtk":          parse_gtdbtk("prism_outputs/08_taxonomy/gtdbtk"),
         "mash":            parse_mash("prism_outputs/07_novel_genes/orthofinder/mash/distances.sorted.tsv"),
         "orthofinder":     parse_orthofinder("prism_outputs/07_novel_genes/orthofinder", "prism_outputs/05_annotation/bakta/polished.tsv"),
         "species_tree":    parse_species_tree("prism_outputs/07_novel_genes/orthofinder", parse_ref_names("prism_outputs/08_taxonomy/references/ncbi_dataset/data/assembly_data_report.jsonl"), args.sample),
