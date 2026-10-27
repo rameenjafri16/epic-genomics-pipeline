@@ -548,6 +548,26 @@ def parse_species_tree(outdir, ref_names, sample):
     return re.sub(r"([(,])([^(),:;]+)(?=:)", sub, nwk)
 
 
+def parse_mc_rollup(path):
+    """Parse MetaCerberus KEGG rollup counts into {level: [(name, count), ...]}."""
+    import re
+    if not path or not os.path.exists(path):
+        return None
+    levels = {1: [], 2: [], 3: []}
+    try:
+        with open(path) as f:
+            for line in f:
+                m = re.match(r"^\s*lvl([0-9]+):\s*(.*?)\s+([0-9]+)\s+([0-9]+)\s*$", line.rstrip("\n"))
+                if m:
+                    lvl = int(m.group(1))
+                    if lvl in levels:
+                        name = re.sub(r"\s*\[PATH:[^\]]*\]", "", m.group(2)).strip()
+                        levels[lvl].append((name, int(m.group(4))))
+    except Exception:
+        return None
+    return levels if (levels[1] or levels[2]) else None
+
+
 def generate_html(sample, data):
     contigs   = data["contigs"]
     quast     = data["quast"]
@@ -745,6 +765,50 @@ def generate_html(sample, data):
 </div>"""
 
     # ── MicrobeAnnotator collapsible ──
+    # ── MetaCerberus: table-based summary (its own figures need Chrome, which the container lacks) ──
+    mc_rollup = data.get("mc_rollup")
+    if not mc_section and mc_rollup:
+        from html import escape as _hesc
+
+        def _mc_bars(items, n):
+            items = sorted(items, key=lambda x: -x[1])[:n]
+            top = max([c for _, c in items] or [1])
+            out = ""
+            for name, c in items:
+                pct = 100.0 * c / top
+                out += f"<tr><td>{_hesc(name)}</td><td style='width:80px'>{c}</td><td style='width:42%'><div style='height:10px;border-radius:5px;background:#00B4D8;width:{pct:.0f}%'></div></td></tr>"
+            return out
+
+        mc_l1 = _mc_bars(mc_rollup[1], 12)
+        mc_l2 = _mc_bars(mc_rollup[2], 15)
+        mc_l3 = _mc_bars(mc_rollup[3], 25)
+        mc_section = f"""
+<div id="metacerberus" class="tool-block">
+  <div class="tool-header">
+    <span class="tool-pill">MC</span>
+    <div>
+      <div class="tool-name">MetaCerberus — KEGG functional categories</div>
+      <div class="tool-desc">Proteins were searched against the KOFam HMM database with MetaCerberus. Bars show how many genes fall in each KEGG category; a gene can belong to more than one category. The tool's own interactive plots are not generated in this pipeline, so the counts below are taken directly from its rollup table.</div>
+    </div>
+  </div>
+  <table class="data-table">
+    <thead><tr><th>KEGG category (level 1)</th><th>Genes</th><th></th></tr></thead>
+    <tbody>{mc_l1}</tbody>
+  </table>
+  <table class="data-table" style="margin-top:1rem">
+    <thead><tr><th>Top subcategories (level 2)</th><th>Genes</th><th></th></tr></thead>
+    <tbody>{mc_l2}</tbody>
+  </table>
+  <details class="tool-details">
+    <summary>Top 25 KEGG pathways (level 3)</summary>
+    <table class="data-table">
+      <thead><tr><th>Pathway</th><th>Genes</th><th></th></tr></thead>
+      <tbody>{mc_l3}</tbody>
+    </table>
+  </details>
+  <div class="source-note">Source: <code>05_annotation/metacerberus/step_09-parse/Protein_polished/rollup-counts_KOFam_all_KEGG.tsv</code></div>
+</div>"""
+
     ma_section = ""
     if ma_modules or ma_heatmap_b64:
         # Group by pathway group, mean completeness
@@ -1590,6 +1654,7 @@ def main():
         "tree_nwk":   read_file("prism_outputs/08_taxonomy/phylogeny/tree.nwk"),
         "mc_kegg_html":    mc_kegg_html,
         "mc_foam_html":    mc_foam_html,
+        "mc_rollup":       parse_mc_rollup("prism_outputs/05_annotation/metacerberus/step_09-parse/Protein_polished/rollup-counts_KOFam_all_KEGG.tsv"),
         "ma_modules":      ma_modules,
         "ma_heatmap_b64":  ma_heatmap_b64,
         "ma_barplot_b64":  ma_barplot_b64,
