@@ -170,31 +170,110 @@ def parse_microbeannotator(path):
 
 
 def parse_rgi(path):
-    """Parse RGI/CARD results — return strict and loose hit counts + strict hit details."""
+    """Parse RGI/CARD results: all hits plus the Perfect/Strict subset."""
+    empty = {"strict": [], "loose_count": 0, "hits": []}
     if not path or not os.path.exists(path):
-        return {"strict": [], "loose_count": 0}
-    strict = []
+        return empty
+    strict, hits = [], []
     loose_count = 0
     try:
         with open(path) as f:
-            next(f)  # skip header
+            next(f)
             for line in f:
-                parts = line.strip().split("\t")
-                if len(parts) < 16:
+                p = line.rstrip("\n").split("\t")
+                if len(p) < 17:
                     continue
-                cutoff = parts[5]
-                if cutoff == "Strict":
-                    strict.append({
-                        "gene": parts[8],
-                        "drug_class": parts[14],
-                        "mechanism": parts[15],
-                        "identity": parts[9],
-                    })
-                elif cutoff in ("Loose", "Nudged"):
+                try:
+                    ident = float(p[9])
+                except ValueError:
+                    ident = None
+                hit = {"gene": p[8], "cutoff": p[5], "identity": p[9],
+                       "ident": ident, "drug_class": p[14],
+                       "mechanism": p[15], "family": p[16]}
+                hits.append(hit)
+                if p[5] in ("Perfect", "Strict"):
+                    strict.append(hit)
+                else:
                     loose_count += 1
     except Exception:
-        pass
-    return {"strict": strict, "loose_count": loose_count}
+        return empty
+    return {"strict": strict, "loose_count": loose_count, "hits": hits}
+
+
+def hbar_js(div_id, labels, series, xtitle, left=230):
+    """Horizontal (stacked) Plotly bar chart. series = [(name, values, colour)]."""
+    traces = []
+    for name, vals, col in series:
+        traces.append({
+            "x": vals, "y": labels, "name": name, "type": "bar",
+            "orientation": "h", "marker": {"color": col, "opacity": 0.88},
+            "hovertemplate": "<b>%{y}</b><br>" + name + ": %{x}<extra></extra>"})
+    layout = {
+        "barmode": "stack", "paper_bgcolor": "transparent",
+        "plot_bgcolor": "#2a2a3d",
+        "font": {"family": "Space Grotesk", "color": "#aaaacc", "size": 11},
+        "xaxis": {"gridcolor": "#333355", "title": {"text": xtitle},
+                  "tickfont": {"color": "#aaaacc"}},
+        "yaxis": {"gridcolor": "#333355", "automargin": True,
+                  "tickfont": {"color": "#e0e0f0", "size": 10}},
+        "margin": {"t": 20, "r": 30, "b": 50, "l": left}, "bargap": 0.25,
+        "showlegend": len(series) > 1,
+        "legend": {"orientation": "h", "y": 1.1}}
+    body = (json.dumps(div_id) + "," + json.dumps(traces) + ","
+            + json.dumps(layout))
+    body = body.replace("</", "<\\/")
+    return ("<script>(function(){Plotly.newPlot(" + body
+            + ",{responsive:true,displayModeBar:false});})();</script>")
+
+
+COLLAPSE_CSS = """
+.tool-header{cursor:pointer;position:relative;padding-right:28px;user-select:none}
+.tool-header::after{content:"▾";position:absolute;right:2px;top:2px;color:var(--text2);font-size:16px}
+.tool-block.collapsed>.tool-header::after{content:"▸"}
+.tool-block.collapsed>*:not(.tool-header){display:none}
+.tool-block.collapsed>.tool-header{margin-bottom:0}
+.collapse-bar{display:flex;gap:8px;margin:0 0 1rem}
+.collapse-bar button{background:var(--bg3);color:var(--text2);border:1px solid var(--border);border-radius:6px;padding:4px 12px;font-size:0.78rem;cursor:pointer}
+.collapse-bar button:hover{color:var(--text)}
+"""
+
+COLLAPSE_JS = """<script>
+(function(){
+  var blocks=[].slice.call(document.querySelectorAll('.tool-block')).filter(function(b){
+    return b.querySelector(':scope > .tool-header');});
+  function resizePlots(b){
+    if(!window.Plotly) return;
+    [].slice.call(b.querySelectorAll('.js-plotly-plot')).forEach(function(p){Plotly.Plots.resize(p);});
+  }
+  function setState(b,collapsed){
+    b.classList.toggle('collapsed',collapsed);
+    if(!collapsed) resizePlots(b);
+  }
+  blocks.forEach(function(b){
+    b.querySelector(':scope > .tool-header').addEventListener('click',function(e){
+      if(e.target.closest('a,button,summary')) return;
+      setState(b,!b.classList.contains('collapsed'));
+    });
+  });
+  function expandFor(hash){
+    if(!hash) return;
+    var el=document.getElementById(hash.replace('#',''));
+    if(!el) return;
+    var b=el.closest('.tool-block');
+    if(b && b.classList.contains('collapsed')) setState(b,false);
+  }
+  window.addEventListener('hashchange',function(){expandFor(location.hash);});
+  document.addEventListener('click',function(e){
+    var a=e.target.closest('a.sb-link'); if(a) expandFor(a.getAttribute('href'));
+  });
+  var bar=document.getElementById('collapseBar');
+  if(bar){
+    bar.innerHTML='<button id="expAll">Expand all</button><button id="colAll">Collapse all</button>';
+    document.getElementById('expAll').onclick=function(){blocks.forEach(function(b){setState(b,false);});};
+    document.getElementById('colAll').onclick=function(){blocks.forEach(function(b){setState(b,true);});};
+  }
+})();
+</script>"""
 
 
 def parse_eggnog(path):
@@ -238,33 +317,46 @@ def parse_eggnog(path):
 
 
 def parse_interproscan(path):
-    """Parse InterProScan TSV — return hit counts by database and GO term count."""
+    """Parse InterProScan TSV: hits per database, GO count, top families."""
+    empty = {"db_counts": {}, "go_count": 0, "unique_proteins": 0,
+             "top_interpro": [], "top_pfam": []}
     if not path or not os.path.exists(path):
-        return {"db_counts": {}, "go_count": 0, "unique_proteins": 0}
+        return empty
     db_counts = {}
     go_terms = set()
     proteins = set()
+    ipr = {}
+    pfam = {}
     try:
         with open(path) as f:
             for line in f:
-                parts = line.strip().split("\t")
+                parts = line.rstrip("\n").split("\t")
                 if len(parts) < 4:
                     continue
-                proteins.add(parts[0])
+                prot = parts[0]
+                proteins.add(prot)
                 db = parts[3]
                 db_counts[db] = db_counts.get(db, 0) + 1
-                # GO terms in column 13
+                if len(parts) > 12 and parts[11] not in ("", "-"):
+                    ipr.setdefault((parts[11], parts[12]), set()).add(prot)
+                if db == "Pfam" and len(parts) > 5:
+                    pfam.setdefault((parts[4], parts[5]), set()).add(prot)
                 if len(parts) > 13 and parts[13]:
                     for go in parts[13].split("|"):
                         if go.startswith("GO:"):
                             go_terms.add(go)
     except Exception:
-        pass
-    return {
-        "db_counts": db_counts,
-        "go_count": len(go_terms),
-        "unique_proteins": len(proteins),
-    }
+        return empty
+
+    def top(d, n=15):
+        rows = [(k[0], k[1], len(v)) for k, v in d.items()]
+        rows.sort(key=lambda r: (-r[2], r[0]))
+        return rows[:n]
+
+    return {"db_counts": db_counts, "go_count": len(go_terms),
+            "unique_proteins": len(proteins),
+            "top_interpro": top(ipr), "top_pfam": top(pfam)}
+
 
 def inline_svg(path):
     content = read_file(path)
@@ -990,29 +1082,88 @@ def generate_html(sample, data):
 
     # ── RGI/CARD ──
     rgi_section = ""
-    strict_hits = rgi.get("strict", [])
-    loose_count = rgi.get("loose_count", 0)
-    if strict_hits or loose_count:
-        strict_rows = ""
-        for hit in strict_hits:
-            strict_rows += f"""
-<tr>
-  <td><code>{hit['gene']}</code></td>
-  <td>{hit['drug_class']}</td>
-  <td>{hit['mechanism']}</td>
-  <td>{hit['identity']}%</td>
-</tr>"""
+    rgi_hits = rgi.get("hits", [])
+    if rgi_hits:
+        from html import escape as _re
+        hi_hits = rgi.get("strict", [])
+        lo_hits = [h for h in rgi_hits if h["cutoff"] not in ("Perfect", "Strict")]
+        weak = [h for h in lo_hits if h["ident"] is not None and h["ident"] < 80]
+
+        def _tally(field):
+            hi, lo = {}, {}
+            for h in rgi_hits:
+                tgt = hi if h["cutoff"] in ("Perfect", "Strict") else lo
+                for v in h[field].split(";"):
+                    v = v.strip()
+                    if v and v != "n/a":
+                        tgt[v] = tgt.get(v, 0) + 1
+            keys = sorted(set(hi) | set(lo),
+                          key=lambda k: -(hi.get(k, 0) + lo.get(k, 0)))[:15]
+            keys.reverse()
+            return keys, [hi.get(k, 0) for k in keys], [lo.get(k, 0) for k in keys]
+
+        dk, dhi, dlo = _tally("drug_class")
+        mk, mhi, mlo = _tally("mechanism")
+        drug_js = hbar_js("rgiDrug", dk, [("Perfect / Strict", dhi, "#6AB321"),
+                                          ("Loose", dlo, "#FE8403")], "AMR hits", 260)
+        mech_js = hbar_js("rgiMech", mk, [("Perfect / Strict", mhi, "#6AB321"),
+                                          ("Loose", mlo, "#FE8403")], "AMR hits", 260)
+        drug_h = max(220, 60 + 26 * len(dk))
+        mech_h = max(220, 60 + 26 * len(mk))
+        hi_rows = ""
+        for h in hi_hits:
+            hi_rows += ("<tr><td><code>" + _re(h["gene"]) + "</code></td><td>"
+                        + _re(h["cutoff"]) + "</td><td>" + _re(h["drug_class"])
+                        + "</td><td>" + _re(h["mechanism"]) + "</td><td>"
+                        + _re(h["identity"]) + "%</td></tr>")
+        if hi_hits:
+            hi_table = ("<table class='data-table'><thead><tr><th>Gene</th><th>Cut-off</th>"
+                        "<th>Drug class</th><th>Mechanism</th><th>Identity</th></tr></thead>"
+                        "<tbody>" + hi_rows + "</tbody></table>")
+        else:
+            hi_table = "<p class='no-data'>No Perfect or Strict hits detected.</p>"
+        lo_sorted = sorted(lo_hits, key=lambda h: -(h["ident"] or 0))[:300]
+        lo_rows = ""
+        for h in lo_sorted:
+            is_weak = h["ident"] is not None and h["ident"] < 80
+            style = ' style="color:#FE8403"' if is_weak else ""
+            lo_rows += ("<tr><td><code>" + _re(h["gene"]) + "</code></td><td>"
+                        + _re(h["drug_class"]) + "</td><td>" + _re(h["mechanism"])
+                        + "</td><td" + style + ">" + _re(h["identity"]) + "%"
+                        + (" (weak)" if is_weak else "") + "</td></tr>")
+        verdict = ("<strong>" + str(len(hi_hits)) + "</strong> Perfect/Strict and <strong>"
+                   + str(len(lo_hits)) + "</strong> Loose hits. Perfect and Strict hits are "
+                   "high-confidence matches to known resistance genes. Loose hits are "
+                   "more distant homologs; <strong>" + str(len(weak)) + "</strong> of them have "
+                   "under 80% identity to the CARD reference and are usually "
+                   "housekeeping or efflux-pump family members, not acquired resistance. "
+                   "Treat Loose hits as candidates to check, not as confirmed resistance.")
         rgi_section = f"""
 <div id="rgi" class="tool-block">
   <div class="tool-header">
     <span class="tool-pill">AMR</span>
     <div>
       <div class="tool-name">RGI/CARD — Antimicrobial Resistance Gene Detection</div>
-      <div class="tool-desc">Resistance Gene Identifier (RGI) searched the genome against the Comprehensive Antibiotic Resistance Database (CARD). 
-      Found <strong>{len(strict_hits)} strict</strong> and <strong>{loose_count} loose</strong> AMR gene hits.</div>
+      <div class="tool-desc">The Resistance Gene Identifier searched the genome against the Comprehensive Antibiotic Resistance Database (CARD). {verdict}</div>
     </div>
   </div>
-  {"<table class='data-table'><thead><tr><th>Gene</th><th>Drug Class</th><th>Mechanism</th><th>Identity</th></tr></thead><tbody>" + strict_rows + "</tbody></table>" if strict_hits else "<p class='no-data'>No strict AMR hits detected.</p>"}
+  <details class="tool-details" open>
+    <summary><span class="det-pill">table</span>Perfect and Strict hits</summary>
+    {hi_table}
+  </details>
+  <details class="tool-details" open>
+    <summary><span class="det-pill">chart</span>Hits by drug class</summary>
+    <div id="rgiDrug" style="height:{drug_h}px"></div>
+  </details>
+  <details class="tool-details">
+    <summary><span class="det-pill">chart</span>Hits by resistance mechanism</summary>
+    <div id="rgiMech" style="height:{mech_h}px"></div>
+  </details>
+  <details class="tool-details">
+    <summary><span class="det-pill">table</span>Loose hits ({len(lo_hits)}; weak matches in orange)</summary>
+    <table class="data-table"><thead><tr><th>Gene</th><th>Drug class</th><th>Mechanism</th><th>Identity</th></tr></thead><tbody>{lo_rows}</tbody></table>
+  </details>
+  {drug_js}{mech_js}
   <div class="source-note">Source: <code>05_annotation/rgi/rgi_results.txt</code> · Database: CARD</div>
 </div>"""
 
@@ -1055,9 +1206,21 @@ def generate_html(sample, data):
     # ── InterProScan ──
     ips_section = ""
     if ips.get("unique_proteins", 0) > 0:
-        db_rows = ""
-        for db, count in sorted(ips["db_counts"].items(), key=lambda x: -x[1]):
-            db_rows += f"<tr><td>{db}</td><td>{count}</td></tr>"
+        def _lab(acc, desc, n=58):
+            t = (acc + "  " + desc).strip()
+            return t if len(t) <= n else t[: n - 1] + "…"
+        dbs = sorted(ips["db_counts"].items(), key=lambda x: x[1])
+        db_js = hbar_js("ipsDb", [d for d, _ in dbs],
+                        [("Hits", [c for _, c in dbs], "#4FA3E0")], "Signature hits", 150)
+        ti = list(reversed(ips.get("top_interpro", [])))
+        ipr_js = hbar_js("ipsIpr", [_lab(a, d) for a, d, _ in ti],
+                         [("Proteins", [n for _, _, n in ti], "#9B7BE0")], "Proteins", 340)
+        tp = list(reversed(ips.get("top_pfam", [])))
+        pf_js = hbar_js("ipsPfam", [_lab(a, d) for a, d, _ in tp],
+                        [("Proteins", [n for _, _, n in tp], "#4FD1C5")], "Proteins", 340)
+        db_h = max(220, 60 + 30 * len(dbs))
+        ipr_h = max(220, 60 + 26 * len(ti))
+        pf_h = max(220, 60 + 26 * len(tp))
         ips_section = f"""
 <div id="interproscan" class="tool-block">
   <div class="tool-header">
@@ -1065,13 +1228,22 @@ def generate_html(sample, data):
     <div>
       <div class="tool-name">InterProScan — Protein Domain Annotation</div>
       <div class="tool-desc">InterProScan searched predicted proteins against Pfam, Gene3D, TIGRFAM, HAMAP, SMART, Coils, ProSitePatterns, and ProSiteProfiles.
-      <strong>{ips['unique_proteins']}</strong> proteins matched at least one domain · <strong>{ips['go_count']}</strong> unique GO terms assigned</div>
+      <strong>{ips['unique_proteins']}</strong> proteins matched at least one signature · <strong>{ips['go_count']}</strong> unique GO terms assigned</div>
     </div>
   </div>
-  <table class="data-table">
-    <thead><tr><th>Database</th><th>Hits</th></tr></thead>
-    <tbody>{db_rows}</tbody>
-  </table>
+  <details class="tool-details" open>
+    <summary><span class="det-pill">chart</span>Signature hits per database</summary>
+    <div id="ipsDb" style="height:{db_h}px"></div>
+  </details>
+  <details class="tool-details" open>
+    <summary><span class="det-pill">chart</span>Most common InterPro families (proteins)</summary>
+    <div id="ipsIpr" style="height:{ipr_h}px"></div>
+  </details>
+  <details class="tool-details">
+    <summary><span class="det-pill">chart</span>Most common Pfam domains (proteins)</summary>
+    <div id="ipsPfam" style="height:{pf_h}px"></div>
+  </details>
+  {db_js}{ipr_js}{pf_js}
   <div class="source-note">Source: <code>05_annotation/interproscan/polished.faa.tsv</code></div>
 </div>"""
 
@@ -1407,6 +1579,7 @@ details.tool-details[open] summary{{margin-bottom:10px;color:var(--text)}}
   .sidebar{{display:none}}
   .stat-row{{grid-template-columns:repeat(2,1fr)}}
 }}
+{COLLAPSE_CSS}
 </style>
 </head>
 <body>
@@ -1468,6 +1641,7 @@ details.tool-details[open] summary{{margin-bottom:10px;color:var(--text)}}
 
 <!-- Main -->
 <main class="main">
+<div id="collapseBar" class="collapse-bar"></div>
 
 <div class="page-header">
   <div class="page-title">{sample}</div>
@@ -1713,6 +1887,7 @@ setTimeout(fadePopup,9000);
   }}, {{passive:true}});
 }})();
 </script>
+{COLLAPSE_JS}
 </body>
 </html>"""
 
