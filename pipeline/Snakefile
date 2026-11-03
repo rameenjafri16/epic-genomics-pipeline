@@ -15,7 +15,7 @@ READ_TYPE_FLAGS = {
 
 # ── Dynamic read path based on preprocessing flag ───────────
 def get_assembly_reads(wildcards):
-    preprocess = config["global"].get("preprocess", "none")
+    preprocess = config["global"].get("preprocess", "filtlong")
     if preprocess == "both":
         return f"prism_outputs/00_preprocessing/both/filtered_reads.fastq.gz"
     elif preprocess == "porechop":
