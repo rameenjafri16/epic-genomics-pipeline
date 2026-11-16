@@ -689,6 +689,49 @@ def parse_gtdbtk(outdir):
     return {}
 
 
+def parse_fastq_stats(path):
+    """Read count, bases, N50, mean and shortest read of a gzipped FASTQ."""
+    import gzip
+    if not path or not os.path.exists(path):
+        return {}
+    lengths = []
+    try:
+        with gzip.open(path, "rt") as fh:
+            for i, line in enumerate(fh):
+                if i % 4 == 1:
+                    lengths.append(len(line.rstrip("\n")))
+    except Exception:
+        return {}
+    if not lengths:
+        return {}
+    lengths.sort(reverse=True)
+    total = sum(lengths)
+    acc = 0
+    n50 = 0
+    for ln in lengths:
+        acc += ln
+        if acc >= total / 2:
+            n50 = ln
+            break
+    return {"reads": len(lengths), "bases": total, "n50": n50,
+            "shortest": lengths[-1], "mean": round(total / len(lengths))}
+
+
+def read_basecall_model(path):
+    """Basecall model from the first read header RG tag, if present."""
+    import gzip
+    try:
+        with gzip.open(path, "rt") as fh:
+            header = fh.readline()
+    except Exception:
+        return ""
+    for field in header.split("\t"):
+        if field.startswith("RG:Z:"):
+            rg = field[5:].strip()
+            return rg.split("_", 1)[1] if "_" in rg else rg
+    return ""
+
+
 def generate_html(sample, data):
     contigs   = data["contigs"]
     quast     = data["quast"]
@@ -746,6 +789,53 @@ def generate_html(sample, data):
         stat_cards_html += f'<div class="stat-card" style="border-color:{fg};background:{bg}"><span class="stat-val" style="color:{fg}">{val}</span><span class="stat-lab">{label}</span></div>\n'
 
     # ── NanoQ rainbow cards ──
+    # ── Basecalling and read filtering notes ──
+    filt = data.get("filt_stats") or {}
+    model = data.get("basecall_model") or ""
+    if model:
+        seq_desc = ("Raw reads were basecalled with the model <code>" + model
+                    + "</code> (taken from the read headers).")
+    else:
+        seq_desc = ("The basecalling model was not recorded in the read "
+                    "headers of this sample.")
+    seq_desc += (" Read-level statistics were computed with NanoQ 0.10.0 on "
+                 "the input FASTQ, before assembly.")
+    filt_html = ""
+    n_all = nanoq.get("reads", 0) if nanoq else 0
+    if filt and n_all:
+        pct_r = 100 * filt["reads"] / n_all
+        pct_b = 100 * filt["bases"] / max(nanoq.get("bases", 1), 1)
+        filt_cards = [
+            ("Reads kept", f"{filt['reads']:,}"),
+            ("Read N50", fmt_bp(filt["n50"])),
+            ("Mean length", f"{filt['mean']:,} bp"),
+            ("Shortest read", f"{filt['shortest']:,} bp"),
+            ("Total bases", fmt_bp(filt["bases"])),
+        ]
+        cards = ""
+        for label, val in filt_cards:
+            cards += ('<div class="nq-card" style="background:var(--bg2);'
+                      'border-color:var(--border)"><span class="nq-val" '
+                      'style="color:var(--text)">' + val + '</span>'
+                      '<span class="nq-lab">' + label + '</span></div>')
+        filt_html = (
+            '<div class="sec-desc" style="margin-top:0.8rem">Reads were '
+            'filtered with Filtlong before assembly: <strong>'
+            + f"{filt['reads']:,}" + '</strong> of ' + f"{n_all:,}"
+            + ' reads (' + f"{pct_r:.0f}" + '%) and ' + f"{pct_b:.0f}"
+            + '% of the bases were kept. The statistics below describe the '
+            'reads that were assembled.</div><div class="nanoq-grid">'
+            + cards + '</div>')
+    elif nanoq and n_all:
+        thr = (nanoq.get("length_thresholds") or {}).get("1000")
+        short_txt = ""
+        if thr is not None:
+            short_txt = (" " + f"{100 * (1 - thr / n_all):.0f}"
+                         + "% of the reads are shorter than 1 kb.")
+        filt_html = (
+            '<div class="sec-desc" style="margin-top:0.8rem">No read '
+            'filtering was applied: all ' + f"{n_all:,}"
+            + ' reads were used for assembly.' + short_txt + '</div>')
     nanoq_html = ""
     if nanoq:
         cards = [
@@ -1652,8 +1742,9 @@ details.tool-details[open] summary{{margin-bottom:10px;color:var(--text)}}
 <!-- READS -->
 <div id="reads">
   <div class="section-title"><div class="sec-pill">0</div><div class="sec-name">Sequencing</div></div>
-  <div class="sec-desc">Raw reads were basecalled using Dorado 0.9.6 (SUP model). Read-level quality statistics were computed with NanoQ 0.10.0 directly on the input FASTQ before any assembly or filtering steps.</div>
+  <div class="sec-desc">{seq_desc}</div>
   {nanoq_html}
+  {filt_html}
   {nanoplot_section}
 </div>
 
@@ -1946,6 +2037,8 @@ def main():
         "eggnog":          parse_eggnog("prism_outputs/05_annotation/eggnog/polished.emapper.annotations"),
         "interproscan":    parse_interproscan("prism_outputs/05_annotation/interproscan/polished.faa.tsv"),
         "gtdbtk":          parse_gtdbtk("prism_outputs/08_taxonomy/gtdbtk"),
+        "filt_stats":      parse_fastq_stats(find_first(["prism_outputs/00_preprocessing/filtlong/filtered_reads.fastq.gz","prism_outputs/00_preprocessing/both/filtered_reads.fastq.gz"])),
+        "basecall_model":  read_basecall_model("input/seqs.fastq.gz"),
         "mash":            parse_mash("prism_outputs/07_novel_genes/orthofinder/mash/distances.sorted.tsv"),
         "orthofinder":     parse_orthofinder("prism_outputs/07_novel_genes/orthofinder", "prism_outputs/05_annotation/bakta/polished.tsv"),
         "species_tree":    parse_species_tree("prism_outputs/07_novel_genes/orthofinder", parse_ref_names("prism_outputs/08_taxonomy/references/ncbi_dataset/data/assembly_data_report.jsonl"), args.sample),
