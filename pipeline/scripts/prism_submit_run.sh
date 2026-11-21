@@ -5,7 +5,7 @@ set -euo pipefail
 RUN=$(readlink -f "$1")
 SHEET=$(readlink -f "$2")
 KIT=${3:-EXP-NBD104}
-BOTH=${4:-yes}
+BOTH=${4:-no}
 PRE=${5:-filtlong}
 AFTER=${6:-}
 SCRIPTS=$HOME/epic-genomics-pipeline/pipeline/scripts

@@ -11,7 +11,7 @@ set -euo pipefail
 RUN=$1
 OUT=$2
 KIT=${3:-EXP-NBD104}
-BOTH=${4:-yes}
+BOTH=${4:-no}
 P=/project/def-cottenie/rjafri
 DORADO=$P/dorado-0.9.6-linux-x64/bin/dorado
 MODEL=$P/dorado_models/dna_r9.4.1_e8_sup@v3.6
