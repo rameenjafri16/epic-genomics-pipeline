@@ -3,7 +3,7 @@
 #SBATCH --gres=gpu:nvidia_h100_80gb_hbm3_1g.10gb:1
 #SBATCH --cpus-per-task=8
 #SBATCH --mem=32G
-#SBATCH --time=04:00:00
+#SBATCH --time=12:00:00
 #SBATCH --job-name=rebasecall
 #SBATCH --output=/home/rjafri/scratch/rebasecall/slurm_%x_%j.out
 # Usage: sbatch rebasecall_demux.sh RUN_DIR OUT_DIR [KIT] [BOTH_ENDS yes|no]
