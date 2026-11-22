@@ -18,6 +18,7 @@ if [ -n "$AFTER" ]; then DEP="--dependency=afterok:$AFTER"; fi
 BC_JOB=$(sbatch --parsable $DEP "$SCRIPTS/rebasecall_demux.sh" "$RUN" "$OUT" "$KIT" "$BOTH")
 echo "Basecall and demux job: $BC_JOB"
 SAMPLES=""
+JIDS=""
 while IFS=, read -r BARCODE SAMPLE || [ -n "$BARCODE" ]; do
     BARCODE=$(echo "$BARCODE" | tr -d '[:space:]')
     SAMPLE=$(echo "$SAMPLE" | tr -d '[:space:]')
@@ -33,6 +34,10 @@ while IFS=, read -r BARCODE SAMPLE || [ -n "$BARCODE" ]; do
         "$SCRIPTS/prism_sample_job.sh" "$SAMPLE" "$OUT/demux" "$BARCODE" "$PRE")
     echo "$SAMPLE ($BARCODE): job $JID"
     SAMPLES="$SAMPLES $SAMPLE"
+    JIDS="$JIDS:$JID"
 done < "$SHEET"
-echo "When all sample jobs finish, classify with GTDB-Tk:"
-echo "  sbatch /project/def-cottenie/rjafri/run_gtdbtk.sh$SAMPLES"
+if [ -z "$SAMPLES" ]; then echo "No samples in sheet"; exit 1; fi
+GT_JOB=$(sbatch --parsable --dependency=afterany$JIDS "$SCRIPTS/run_gtdbtk.sh" $SAMPLES)
+echo "GTDB-Tk job: $GT_JOB (starts when all sample jobs end)"
+RP_JOB=$(sbatch --parsable --dependency=afterany:$GT_JOB "$SCRIPTS/rebuild_reports.sh" $SAMPLES)
+echo "Report rebuild job: $RP_JOB (starts after GTDB-Tk)"
