@@ -77,9 +77,7 @@ rule microbeannotator:
         proteins = "prism_outputs/05_annotation/bakta/polished.faa"
     output:
         done = "prism_outputs/05_annotation/microbeannotator/annotation.done",
-        modules = "prism_outputs/05_annotation/microbeannotator/metabolic_summary__module_completeness.tab",
-        heatmap = "prism_outputs/05_annotation/microbeannotator/metabolic_summary__heatmap.pdf",
-        barplot = "prism_outputs/05_annotation/microbeannotator/metabolic_summary__barplot.pdf"
+        modules = "prism_outputs/05_annotation/microbeannotator/metabolic_summary__module_completeness.tab"
     params:
         outdir = "prism_outputs/05_annotation/microbeannotator",
         database = config["microbeannotator"]["database"],
@@ -91,12 +89,17 @@ rule microbeannotator:
         """
         export PATH="{params.env}/bin:$PATH"
         rmdir {params.outdir} 2>/dev/null || true
+        RC=0
         microbeannotator \
             -i {input.proteins} \
             -o {params.outdir} \
             -d {params.database} \
             -m {params.method} \
             -t {threads} \
-            {params.light}
+            {params.light} || RC=$?
+        if [ ! -s {output.modules} ]; then
+            echo "MicrobeAnnotator wrote no module table (exit $RC)" >&2
+            exit 1
+        fi
         touch {output.done}
         """
