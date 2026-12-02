@@ -4,7 +4,7 @@
     "global": {
         "run_name": "my_run_001",
         "_run_name_comment": "Unique identifier for this run. Used to name output directories.",
-        "preprocess": "none",
+        "preprocess": "filtlong",
         "assembler": "flye",
         "_assembler_comment": "Valid values: 'flye', 'autocycler'",
         "annotator": "bakta",
@@ -47,9 +47,9 @@
     },
     "flye": {
         "read_type": "hq",
-        "_read_type_comment": "Valid values: 'raw' (--nano-raw), 'corrected' (--nano-corr), 'hq' (--nano-hq, for R10 SUP reads)",
+        "_read_type_comment": "Valid values: 'raw' (--nano-raw), 'corrected' (--nano-corr), 'hq' (--nano-hq). 'hq' is used for all results; tested against 'raw' on AF8 and AF5 with opposite outcomes (see README).",
         "genome_size": "5m",
-        "_genome_size_comment": "Estimated genome size. Examples: '5m' for 5 megabases, '4.5m', '2.8m'. Required for Flye.",
+        "_genome_size_comment": "Passed to Flye but has no effect: Flye uses it only together with --asm-coverage, which is not set.",
         "min_overlap": -1,
         "_min_overlap_comment": "Minimum overlap between reads. -1 = auto-detect. Increase if assembly is fragmented.",
         "iterations": 1,
@@ -75,7 +75,7 @@
         "threads": 8
     },
     "medaka": {
-        "model": "r1041_e82_400bps_sup_v5.2.0",
+        "model": "r941_min_sup_g507",
         "_model_comment": "Full Medaka model string. Must match your sequencing chemistry and basecalling model exactly. Examples: 'r941_min_sup_g507' (R9.4.1 MinION SUP), 'r1041_e82_400bps_sup_v4.2.0' (R10.4.1 SUP). Run 'medaka tools list_models' to see all available models.",
         "threads": 8
     },
@@ -88,8 +88,8 @@
     "bakta": {
         "database": "/project/def-cottenie/rjafri/databases/bakta/db",
         "_database_comment": "Absolute path to Bakta database directory. Must match installed Bakta version (1.12.0).",
-        "database_type": "light",
-        "_database_type_comment": "Valid values: 'full' (comprehensive, ~30GB), 'light' (faster, smaller, fewer annotations). Recommended: 'full' for novel organisms.",
+        "database_type": "full",
+        "_database_type_comment": "Informational only: not passed to Bakta. The database at 'database' is what runs (installed: full, v6.0).",
         "min_contig_length": 1,
         "_min_contig_length_comment": "Minimum contig length in bases to annotate. Default 1 annotates everything.",
         "genus": "",
@@ -109,7 +109,8 @@
     },
     "microbeannotator": {
         "database": "/project/def-cottenie/rjafri/databases/microbeannotator",
-        "database_general": "/path/to/microbeannotator/db",
+        "env_path": "/project/def-cottenie/rjafri/envs/microbeannotator",
+        "_env_path_comment": "Conda environment containing MicrobeAnnotator and Diamond (the bioconda container is broken).",
         "_database_comment": "Absolute path to MicrobeAnnotator database directory.",
         "method": "diamond",
         "_method_comment": "Search method. Valid values: 'blast' (slow, sensitive), 'diamond' (fast, recommended), 'sword' (alternative fast aligner).",
@@ -121,12 +122,12 @@
         "reference_list": "runs/{sample}/08_taxonomy/references/reference_list.txt",
         "_reference_list_comment": "Path to a plain text file listing one reference genome FASTA path per line. These are the genomes your isolate will be compared against.",
         "min_fraction": 0.2,
-        "_min_fraction_comment": "Minimum fraction of genome that must be shared to report ANI value. Default 0.2. Range: 0.0 to 1.0. Increase to 0.5 for stricter comparisons.",
+        "_min_fraction_comment": "Not used: the fastani rule steps the minimum fraction down from 0.85 to 0.30 until it gets a hit.",
         "threads": 8
     },
     "gtdbtk": {
-        "database": "/project/def-cottenie/rjafri/databases/gtdbtk",
-        "_database_comment": "Absolute path to GTDB-Tk reference data directory. Must match installed GTDB-Tk version (2.7.2). Database is approximately 60GB.",
+        "database": "/scratch/rjafri/gtdbtk/db",
+        "_database_comment": "GTDB-Tk 2.8.0 with GTDB release R232 (about 94 GB). Snakemake does not run GTDB-Tk; pipeline/scripts/run_gtdbtk.sh does, once per batch of samples.",
         "min_af": 0.5,
         "_min_af_comment": "Minimum alignment fraction required for classification. Default 0.5. Genomes below this threshold are flagged as low quality.",
         "threads": 8
