@@ -343,7 +343,7 @@ config['global']['run_interproscan'] = True if '$INTERPROSCAN' == 'true' else Fa
 config['global']['run_metacerberus'] = True if '$METACERBERUS' == 'true' else False
 config['global']['run_microbeannotator'] = True if '$MICROBEANNOTATOR' == 'true' else False
 config['autocycler']['use_canu'] = True if '$CANU' == 'true' else False
-with open('$PRISM_HOME/pipeline/config/run_config_runtime.json', 'w') as f:
+with open('$PWD/run_config_runtime.json', 'w') as f:
     json.dump(config, f, indent=4)
 "
 
@@ -354,7 +354,7 @@ snakemake \
     --singularity-prefix /scratch/rjafri/snakemake_cache/singularity \
     --singularity-args "--bind /project --bind /scratch --bind $HOME --bind /project/def-cottenie/rjafri/medaka_models:/usr/local/lib/python3.12/site-packages/medaka/data" \
     -s $PRISM_HOME/pipeline/Snakefile \
-    --configfile $PRISM_HOME/pipeline/config/run_config_runtime.json \
+    --configfile $PWD/run_config_runtime.json \
     --cores $CORES \
     --rerun-incomplete \
     --keep-going \
