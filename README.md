@@ -28,7 +28,7 @@ Tools run in containers (Apptainer/Singularity) pulled by Snakemake, except Micr
 
 3. The driver submits four dependent jobs and prints their IDs:
    1. `rebasecall_demux.sh`: Dorado 0.9.6 SUP basecalling and demultiplexing (GPU, 12 h limit)
-   2. `prism_sample_job.sh`: one job per sample, the full per-isolate pipeline (16 CPUs, 64 GB, 24 h)
+   2. `prism_sample_job.sh`: one job per sample, the full per-isolate pipeline (16 CPUs, 128 GB, 24 h)
    3. `run_gtdbtk.sh`: GTDB-Tk for all samples together (16 CPUs, 180 GB), starts when all sample jobs end
    4. `rebuild_reports.sh`: rebuilds each report with the GTDB-Tk result
 
