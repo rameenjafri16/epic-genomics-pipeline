@@ -5,10 +5,7 @@
 
 rule quast:
     input:
-        assembly = "prism_outputs/01_assembly/{assembler}/assembly.fasta".format(
-            sample="{sample}",
-            assembler=config["global"]["assembler"]
-        )
+        assembly = "prism_outputs/03_polishing/medaka/polished.fasta"
     output:
         report = "prism_outputs/02_quast/report.html"
     params:
