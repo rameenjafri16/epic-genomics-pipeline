@@ -22,6 +22,7 @@ PRISM_HOME="${PRISM_HOME:-$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)}"
 # Default values
 PREPROCESS="filtlong"
 ASSEMBLER="flye"
+ASM_COVERAGE="-1"
 ANNOTATOR="bakta"
 TAXONOMY="fastani"
 CORES=4
@@ -301,6 +302,7 @@ while [[ $# -gt 0 ]]; do
     case $1 in
         --preprocess)   PREPROCESS="${2}"; shift 2;;
         --assembler)    ASSEMBLER="$2"; shift 2;;
+        --asm-coverage) ASM_COVERAGE="$2"; shift 2;;
         --annotator)    ANNOTATOR="$2"; shift 2;;
         --taxonomy)     TAXONOMY="$2"; shift 2;;
         --cores)        CORES="$2"; shift 2;;
@@ -343,6 +345,7 @@ config['global']['run_interproscan'] = True if '$INTERPROSCAN' == 'true' else Fa
 config['global']['run_metacerberus'] = True if '$METACERBERUS' == 'true' else False
 config['global']['run_microbeannotator'] = True if '$MICROBEANNOTATOR' == 'true' else False
 config['autocycler']['use_canu'] = True if '$CANU' == 'true' else False
+config['flye']['asm_coverage'] = int('$ASM_COVERAGE')
 with open('$PWD/run_config_runtime.json', 'w') as f:
     json.dump(config, f, indent=4)
 "

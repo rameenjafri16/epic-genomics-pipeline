@@ -52,6 +52,8 @@
         "_genome_size_comment": "Passed to Flye but has no effect: Flye uses it only together with --asm-coverage, which is not set.",
         "min_overlap": -1,
         "_min_overlap_comment": "Minimum overlap between reads. -1 = auto-detect. Increase if assembly is fragmented.",
+        "asm_coverage": -1,
+        "_asm_coverage_comment": "Flye --asm-coverage: assemble the initial skeleton from the longest reads to this depth (uses genome_size); all reads are still used for polishing. -1 = off. Needed for extremely deep runs (1915x BKV_3 produced 0 disjointigs).",
         "iterations": 1,
         "_iterations_comment": "Number of polishing iterations within Flye. Default 1. Increasing rarely helps if using Medaka after.",
         "meta": false,

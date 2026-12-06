@@ -15,7 +15,8 @@ rule flye_assembly:
         iterations = config["flye"]["iterations"],
         meta_flag = "--meta" if config["flye"]["meta"] else "",
         haplotypes_flag = "--keep-haplotypes" if config["flye"]["keep_haplotypes"] else "",
-        min_overlap_flag = "--min-overlap " + str(config["flye"]["min_overlap"]) if config["flye"]["min_overlap"] != -1 else ""
+        min_overlap_flag = "--min-overlap " + str(config["flye"]["min_overlap"]) if config["flye"]["min_overlap"] != -1 else "",
+        asm_coverage_flag = "--asm-coverage " + str(config["flye"].get("asm_coverage", -1)) if config["flye"].get("asm_coverage", -1) != -1 else ""
     container:
         "docker://quay.io/biocontainers/flye:2.9.6--py311h93bbee8_1"
     threads: config["flye"]["threads"]
@@ -26,6 +27,7 @@ rule flye_assembly:
             --out-dir {params.outdir} \
             --genome-size {params.genome_size} \
             {params.min_overlap_flag} \
+            {params.asm_coverage_flag} \
             --iterations {params.iterations} \
             --threads {threads} \
             {params.meta_flag} \
