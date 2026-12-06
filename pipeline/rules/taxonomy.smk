@@ -49,12 +49,25 @@ rule download_references:
         echo "Downloading references for: ${{TAXON:-none}}"
         echo "${{TAXON:-none}}" > {params.outdir}/taxon_used.txt
         if [ -n "$TAXON" ]; then
-            datasets download genome taxon "$TAXON" \
-                --assembly-source RefSeq \
-                --assembly-level complete \
-                --include genome \
-                --filename {params.outdir}/references.zip || true
-            unzip -o {params.outdir}/references.zip -d {params.outdir}/ > /dev/null 2>&1 || true
+            for T in "$TAXON" $(echo "$TAXON" | tr '-/' '  '); do
+                N=$(datasets summary genome taxon "$T" --assembly-source RefSeq --assembly-level complete --as-json-lines 2>/dev/null | wc -l || true)
+                echo "  $T: $N complete RefSeq genomes"
+                if [ "$N" -eq 0 ]; then continue; fi
+                REF=""
+                if [ "$N" -gt 1000 ]; then REF="--reference"; echo "  more than 1000 genomes; using NCBI reference genomes only"; fi
+                rm -f {params.outdir}/references.zip
+                datasets download genome taxon "$T" \
+                    --assembly-source RefSeq \
+                    --assembly-level complete \
+                    $REF \
+                    --include genome \
+                    --filename {params.outdir}/references.zip || true
+                if [ -s {params.outdir}/references.zip ]; then
+                    echo "$T" > {params.outdir}/taxon_used.txt
+                    unzip -o {params.outdir}/references.zip -d {params.outdir}/ > /dev/null 2>&1 || true
+                    break
+                fi
+            done
         fi
         find {params.outdir}/ncbi_dataset/data -name "*.fna" -type f 2>/dev/null > {output.reference_list} || true
         touch {output.reference_list}
@@ -91,14 +104,19 @@ rule fastani:
         """
         mkdir -p prism_outputs/08_taxonomy/fastani
 
-        for FRACTION in 0.85 0.80 0.75 0.70 0.65 0.60 0.55 0.50 0.45 0.40 0.35 0.30; do
+        FRACTIONS="0.85 0.80 0.75 0.70 0.65 0.60 0.55 0.50 0.45 0.40 0.35 0.30"
+        if [ ! -s {input.reference_list} ]; then
+            FRACTIONS=""
+            echo "No reference genomes available; skipping FastANI"
+        fi
+        for FRACTION in $FRACTIONS; do
             echo "Trying FastANI with minFraction=$FRACTION"
             fastANI \
                 -q {input.polished} \
                 --rl {input.reference_list} \
                 -o {output.ani} \
                 --minFraction $FRACTION \
-                -t {threads}
+                -t {threads} || true
             if [ -s {output.ani} ]; then
                 echo "Hit found at minFraction=$FRACTION"
                 break
