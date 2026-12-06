@@ -49,7 +49,7 @@ rule download_references:
         echo "Downloading references for: ${{TAXON:-none}}"
         echo "${{TAXON:-none}}" > {params.outdir}/taxon_used.txt
         if [ -n "$TAXON" ]; then
-            for T in "$TAXON" $(echo "$TAXON" | tr '-/' '  '); do
+            for T in "$TAXON" $(echo "$TAXON" | tr '/-' '  '); do
                 N=$(datasets summary genome taxon "$T" --assembly-source RefSeq --assembly-level complete --as-json-lines 2>/dev/null | wc -l || true)
                 echo "  $T: $N complete RefSeq genomes"
                 if [ "$N" -eq 0 ]; then continue; fi
