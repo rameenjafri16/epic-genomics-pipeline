@@ -130,7 +130,7 @@ eggNOG-mapper and antiSMASH exist in the pipeline but are switched off by defaul
 
 Re-running the same command resumes a sample from its last finished step (this is how a failed sample is continued).
 
-    sbatch --account=def-cottenie --cpus-per-task=16 --mem=64G --time=24:00:00 --job-name=prism_SAMPLE \
+    sbatch --account=def-cottenie --cpus-per-task=16 --mem=128G --time=24:00:00 --job-name=prism_SAMPLE \
         --output=$HOME/scratch/prism_runs/slurm_%x_%j.out \
         pipeline/scripts/prism_sample_job.sh SAMPLE DEMUX_DIR BARCODE filtlong
 
